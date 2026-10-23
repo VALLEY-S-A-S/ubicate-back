@@ -1,11 +1,14 @@
-# .github/workflows/pr-tests.yml
 name: Run Tests on PR
 
 on:
   pull_request:
     branches:
       - dev
-      - main   
+      - main
+  push:
+    branches:
+      - dev
+      - main
 
 jobs:
   test:
@@ -13,21 +16,16 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v3
+        uses: actions/setup-java@v4
         with:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Cache Maven packages
-        uses: actions/cache@v3
-        with:
-          path: ~/.m2
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: |
-            ${{ runner.os }}-maven-
+      - name: Make mvnw executable
+        run: chmod +x ./mvnw
 
       - name: Run tests
         run: ./mvnw test
