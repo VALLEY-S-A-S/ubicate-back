@@ -1,11 +1,11 @@
-
 # .github/workflows/pr-tests.yml
 name: Run Tests on PR
 
 on:
   pull_request:
     branches:
-      - dev   # Se ejecuta en PRs que apuntan a la rama dev
+      - dev
+      - main   
 
 jobs:
   test:
