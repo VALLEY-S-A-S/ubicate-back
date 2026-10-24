@@ -42,10 +42,16 @@ public class Usuario {
 
     @Column(name = "tema_preferido")
     private String temaPreferido;
-
+    //@esteban moreno
+    //se añadio campo contrasenia hash para evaluar
+    //las credenciales y no guardar en texto plano
+    //como buen programador
     @Column(name = "contrasenia_hash", nullable = false)
     private  String contraseniaHash;
-
+    //@esteban moreno
+    //estado usuario añadido para solamente 
+    //dejar iniciar sesion a las perosnas
+    //o usuarios con estado verificado como buen programador.
     @Enumerated(EnumType.STRING)
     @Column (name = "estado_usuario", nullable = false, length = 30)
     private EstadoUsuario estadoUsuario;
