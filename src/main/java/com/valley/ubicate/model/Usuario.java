@@ -43,6 +43,13 @@ public class Usuario {
     @Column(name = "tema_preferido")
     private String temaPreferido;
 
+    @Column(name = "contrasenia_hash", nullable = false)
+    private  String contraseniaHash;
+
+    @Enumerated(EnumType.STRING)
+    @Column (name = "estado_usuario", nullable = false, length = 30)
+    private EstadoUsuario estadoUsuario;
+
     @Column(name = "notificaciones_activas", nullable = false)
     private Boolean notificacionesActivas;
 }
