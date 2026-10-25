@@ -27,3 +27,9 @@ spring-boot-devtools.properties
 # Environment
 .env
 .env.local
+
+# Local instructions (not committed)
+AGENTS.md
+
+# Local seed/test scripts (not committed)
+scripts/
