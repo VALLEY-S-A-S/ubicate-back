@@ -52,7 +52,7 @@ public class SecurityConfig {
     //@esteban moreno
     //bean securityfilterchain que define las reglas http de seguridad,
     //por ahora esta vacio y queda pendiente de configurar las rutas
-    //publicas
+    //publicas, protegidas y el manejo de csrf
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http.build();
