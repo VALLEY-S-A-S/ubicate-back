@@ -5,7 +5,6 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.Usuario;
@@ -32,7 +31,6 @@ public class CustomUserDetailsService implements UserDetailsService{
     //inhabilitar si tenemos un estaod que no sea verificado y
     //traer la contrasenia
     @Override
-    @Transactional(readOnly = true)
     public UserDetails loadUserByUsername(String correo) throws UsernameNotFoundException{
         //buscamos por el correo y si no lo encuentra arroja excepcion
         Usuario u = usuarioRepository.findByCorreoInstitucional(correo)
