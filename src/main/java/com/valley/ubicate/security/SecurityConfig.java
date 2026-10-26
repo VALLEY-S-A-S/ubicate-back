@@ -50,12 +50,15 @@ public class SecurityConfig {
     //@esteban moreno
     //bean authenticationmanager que orquesta la autenticacion, usa un
     //daoauthauthenticationprovider que delega la carga del usuario en
-    //userdetailsservice y valida la contrasenia con passwordencoder
+    //userdetailsservice y valida la contrasenia con passwordencoder,
+    //se desactiva el ocultamiento de usernamenotfoundexception para poder
+    //distinguir en el service si el correo no existe (solo en logs)
     @Bean
     public AuthenticationManager authenticationManager() {
         DaoAuthenticationProvider provider = new DaoAuthenticationProvider();
         provider.setUserDetailsService(userDetailsService);
         provider.setPasswordEncoder(passwordEncoder());
+        provider.setHideUserNotFoundExceptions(false);
         return new ProviderManager(provider);
     }
 
