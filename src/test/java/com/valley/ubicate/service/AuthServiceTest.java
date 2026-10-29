@@ -94,6 +94,23 @@ class AuthServiceTest {
                 .isInstanceOf(InvalidCredentialsException.class);
     }
 
+    @Test
+    void logout_ShouldIncrementTokenVersion_WhenUserExists() {
+        Usuario usuario = Usuario.builder()
+                .id(1)
+                .correoInstitucional("test@correounivalle.edu.co")
+                .tokenVersion(0)
+                .build();
+
+        when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
+                .thenReturn(Optional.of(usuario));
+
+        authService.logout(request.getCorreoInstitucional());
+
+        verify(usuarioRepository).save(usuario);
+        assertThat(usuario.getTokenVersion()).isEqualTo(1);
+    }
+
     private Usuario usuarioDePrueba() {
         Rol rol = Rol.builder().id(1).nombre("ESTUDIANTE").build();
         return Usuario.builder()

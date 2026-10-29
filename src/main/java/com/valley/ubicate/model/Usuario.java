@@ -56,6 +56,9 @@ public class Usuario {
     @Column (name = "estado_usuario", nullable = false, length = 30)
     private EstadoUsuario estadoUsuario;
 
+    @Column(name = "token_version", nullable = false)
+    private Integer tokenVersion = 0;
+
     @Column(name = "notificaciones_activas", nullable = false)
     private Boolean notificacionesActivas;
 }

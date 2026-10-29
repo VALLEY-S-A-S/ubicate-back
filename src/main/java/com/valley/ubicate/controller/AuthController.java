@@ -8,9 +8,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.valley.ubicate.dto.AuthResponse;
 import com.valley.ubicate.dto.LoginRequest;
+import com.valley.ubicate.dto.LogoutRequest;
 import com.valley.ubicate.service.AuthService;
 
 import jakarta.validation.Valid;
+import java.util.Map;
 
 //@esteban moreno
 //controlador de autenticacion, solo expone el endpoint de login y delega
@@ -33,6 +35,15 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    //@santiago montenegro
+    //endpoint de logout, recibe el correo institucional y cierra la sesión
+    //incrementando el tokenVersion, invalidando tokens JWT anteriores
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody LogoutRequest request) {
+        authService.logout(request.getCorreoInstitucional());
+        return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
     }
 
 }
