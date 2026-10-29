@@ -49,6 +49,7 @@ public class JwtService {
                 .subject(usuario.getCorreoInstitucional())
                 .claim("id", usuario.getId())
                 .claim("nombre", usuario.getNombre())
+                .claim("tokenVersion", usuario.getTokenVersion())
                 .claim("rol", usuario.getRol().getNombre())
                 .issuedAt(now)
                 .expiration(expiry)
@@ -72,6 +73,12 @@ public class JwtService {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    //@esteban moreno
+    //extrae la claim tokenVersion del token
+    public Integer extractTokenVersion(String token) {
+        return parseClaims(token).get("tokenVersion", Integer.class);
     }
 
     //@esteban moreno

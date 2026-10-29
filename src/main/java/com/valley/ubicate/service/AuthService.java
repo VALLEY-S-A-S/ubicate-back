@@ -17,8 +17,8 @@ import com.valley.ubicate.security.JwtService;
 import lombok.extern.slf4j.Slf4j;
 
 //@esteban moreno
-//servicio de autenticacion, contiene la logica de negocio del login: valida
-//las credenciales, busca el usuario, genera el token y arma la respuesta
+    //servicio de autenticacion, contiene la logica de negocio del login: valida
+    //las credenciales, busca el usuario, genera el token y arma la respuesta
 @Slf4j
 @Service
 public class AuthService {
@@ -82,6 +82,19 @@ public class AuthService {
                 .nombre(usuario.getNombre())
                 .rol(usuario.getRol().getNombre())
                 .build();
+    }
+
+    //@santiago montenegro
+    //cierra la sesión del usuario incrementando el tokenVersion
+    //haciendo inválido todos los tokens JWT anteriores
+    public void logout(String correoInstitucional) {
+        Usuario usuario = usuarioRepository.findByCorreoInstitucional(correoInstitucional)
+                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
+
+        usuario.setTokenVersion(usuario.getTokenVersion() + 1);
+        usuarioRepository.save(usuario);
+
+        log.info("Sesión cerrada para usuario: {}", correoInstitucional);
     }
 
 }
