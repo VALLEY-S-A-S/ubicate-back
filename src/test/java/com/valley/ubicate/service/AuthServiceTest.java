@@ -27,6 +27,7 @@ import com.valley.ubicate.model.Rol;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
+import com.valley.ubicate.validation.CorreoInstitucionalValidator;
 
 //@esteban moreno
 //pruebas unitarias del servicio de autenticacion, se mockean las dependencias
@@ -37,6 +38,7 @@ class AuthServiceTest {
     @Mock AuthenticationManager authenticationManager;
     @Mock UsuarioRepository usuarioRepository;
     @Mock JwtService jwtService;
+    @Mock CorreoInstitucionalValidator correoInstitucionalValidator;
 
     @InjectMocks AuthService authService;
 

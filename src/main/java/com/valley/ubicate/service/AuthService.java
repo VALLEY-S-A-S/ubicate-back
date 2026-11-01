@@ -13,6 +13,7 @@ import com.valley.ubicate.exception.InvalidCredentialsException;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
+import com.valley.ubicate.validation.CorreoInstitucionalValidator;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,21 +27,30 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final UsuarioRepository usuarioRepository;
     private final JwtService jwtService;
+    private final CorreoInstitucionalValidator correoInstitucionalValidator;
 
     //@esteban moreno
     //inyeccion de dependencias por constructor
+    //@esteban se agrega el validador del dominio institucional para reutilizar
+    //la misma regla en login, logout y el futuro registro
     public AuthService(AuthenticationManager authenticationManager,
                        UsuarioRepository usuarioRepository,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       CorreoInstitucionalValidator correoInstitucionalValidator) {
         this.authenticationManager = authenticationManager;
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
+        this.correoInstitucionalValidator = correoInstitucionalValidator;
     }
 
     //@esteban moreno
     //autentica las credenciales, si fallan lanza la excepcion propia que el
     //handler global convierte en 401, si todo es correcto genera el token
     public AuthResponse login(LoginRequest request) {
+        //@esteban valida que el correo sea del dominio de la universidad antes
+        //de intentar autenticar, la excepcion la responde el handler global
+        correoInstitucionalValidator.validar(request.getCorreoInstitucional());
+
         try {
             authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(
@@ -88,6 +98,9 @@ public class AuthService {
     //cierra la sesión del usuario incrementando el tokenVersion
     //haciendo inválido todos los tokens JWT anteriores
     public void logout(String correoInstitucional) {
+        //@esteban valida el dominio institucional antes de buscar el usuario
+        correoInstitucionalValidator.validar(correoInstitucional);
+
         Usuario usuario = usuarioRepository.findByCorreoInstitucional(correoInstitucional)
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
 
