@@ -1,6 +1,7 @@
 package com.valley.ubicate.dto;
 
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -19,6 +20,9 @@ import lombok.Setter;
 @Builder
 public class LogoutRequest {
 
+    //@esteban se agrega @NotBlank para que el logout tambien rechace un
+    //correo vacio con el mismo formato de respuesta que el login
+    @NotBlank(message = "El correo institucional es obligatorio")
     @Email(message = "El correo institucional no tiene un formato valido")
     private String correoInstitucional;
 }
