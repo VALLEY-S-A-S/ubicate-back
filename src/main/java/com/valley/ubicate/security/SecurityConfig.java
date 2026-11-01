@@ -90,7 +90,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/health").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/verify", "/api/auth/resend-verification", "/api/health").permitAll()
                         .requestMatchers("/api/espacios", "/api/espacios/**").permitAll()
                         .requestMatchers("/api/tipos-espacio", "/api/tipos-espacio/**").permitAll()
                         .requestMatchers("/api/bloques", "/api/bloques/**").permitAll()

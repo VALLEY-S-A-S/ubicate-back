@@ -1,14 +1,21 @@
 package com.valley.ubicate.controller;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.valley.ubicate.dto.AuthResponse;
 import com.valley.ubicate.dto.LoginRequest;
 import com.valley.ubicate.dto.LogoutRequest;
+import com.valley.ubicate.dto.RegisterRequest;
+import com.valley.ubicate.dto.ResendVerificationRequest;
 import com.valley.ubicate.service.AuthService;
 
 import jakarta.validation.Valid;
@@ -46,4 +53,56 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
     }
 
+    @PostMapping("/register")
+    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
+        authService.register(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Registro exitoso. Revisa tu correo para verificar tu cuenta."));
+    }
+
+    @GetMapping("/verify")
+    public ResponseEntity<String> verify(@RequestParam("token") String token) {
+        String result = authService.verify(token);
+        boolean exito = "OK".equals(result);
+
+        String titulo = exito ? "¡Cuenta verificada!" : "Enlace inválido o expirado";
+        String mensaje = exito
+                ? "Tu cuenta ha sido activada correctamente. Ya puedes regresar a la aplicación e iniciar sesión."
+                : "El enlace de verificación no es válido, ha expirado o ya fue utilizado.";
+        String colorEncabezado = exito ? "#C62828" : "#D32F2F";
+
+        String html = """
+        <!DOCTYPE html>
+        <html lang="es">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>Verificación de Cuenta - Ubícate</title>
+        </head>
+        <body style="margin: 0; padding: 0; background-color: #F4F6F9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh;">
+            <div style="background-color: #FFFFFF; width: 90%; max-width: 450px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center;">
+                <div style="background-color: %s; padding: 30px 20px;">
+                    <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; font-weight: 700;">Ubícate Univalle</h1>
+                </div>
+                <div style="padding: 40px 30px;">
+                    <h2 style="color: #333333; margin-top: 0; font-size: 20px;">%s</h2>
+                    <p style="color: #666666; font-size: 15px; line-height: 1.6; margin-bottom: 0;">%s</p>
+                </div>
+                <div style="background-color: #FAFAFA; padding: 15px; border-top: 1px solid #EEEEEE; font-size: 12px; color: #999999;">
+                    © Universidad del Valle - Proyecto Ubícate
+                </div>
+            </div>
+        </body>
+        </html>
+        """.formatted(colorEncabezado, titulo, mensaje);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_TYPE, MediaType.TEXT_HTML_VALUE + ";charset=UTF-8")
+                .body(html);
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<Map<String, String>> resendVerification(@Valid @RequestBody ResendVerificationRequest request) {
+        authService.resendVerification(request.getCorreoInstitucional());
+        return ResponseEntity.ok(Map.of("message", "Si el correo existe y no ha sido verificado, se enviará un nuevo enlace de verificación."));
+    }
 }
