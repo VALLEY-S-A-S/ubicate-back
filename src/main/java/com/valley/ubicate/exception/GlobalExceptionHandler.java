@@ -33,6 +33,15 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", e.getMessage()));
     }
 
+    //@esteban moreno
+    //recurso inexistente o listado sin datos, devuelve 404 con el mensaje
+    //que envia el service para informar al cliente movil
+    @ExceptionHandler(RecursoNoEncontradoException.class)
+    public ResponseEntity<Map<String, String>> handleRecursoNoEncontrado(RecursoNoEncontradoException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("message", e.getMessage()));
+    }
+
     //@esteban
     //errores de las anotaciones @Email/@NotBlank de los dto, responde con el
     //mismo formato {message} para que el cliente reciba un mensaje claro

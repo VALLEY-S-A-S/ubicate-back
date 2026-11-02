@@ -91,6 +91,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/health").permitAll()
+                        .requestMatchers("/api/espacios", "/api/espacios/**").permitAll()
+                        .requestMatchers("/api/tipos-espacio", "/api/tipos-espacio/**").permitAll()
+                        .requestMatchers("/api/bloques", "/api/bloques/**").permitAll()
+                        .requestMatchers("/api/pisos", "/api/pisos/**").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated()
                 )
