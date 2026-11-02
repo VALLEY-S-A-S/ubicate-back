@@ -100,12 +100,6 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.CONFLICT, Map.of("sede", e.getMessage()), e.getMessage());
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(DataIntegrityViolationException e) {
-        String message = "Ya existe un bloque con ese nombre en esta sede";
-        return errorResponse(HttpStatus.CONFLICT, Map.of("nombre", message), message);
-    }
-
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException e) {
         String field = "body";
@@ -133,6 +127,28 @@ public class GlobalExceptionHandler {
             Map<String, String> errors, String message) {
         return ResponseEntity.status(status)
                 .body(Map.of("errors", errors, "message", message));
+    }
+
+    @ExceptionHandler(CuentaNoVerificadaException.class)
+    public ResponseEntity<Map<String, Object>> handleCuentaNoVerificada(CuentaNoVerificadaException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(e.getBody());
+    }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleResponseStatus(org.springframework.web.server.ResponseStatusException e) {
+        String message = e.getReason() != null ? e.getReason() : "Error";
+        return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", message));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Conflicto de datos"));
     }
 
 }
