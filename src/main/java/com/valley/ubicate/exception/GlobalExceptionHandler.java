@@ -135,4 +135,26 @@ public class GlobalExceptionHandler {
                 .body(Map.of("errors", errors, "message", message));
     }
 
+    @ExceptionHandler(CuentaNoVerificadaException.class)
+    public ResponseEntity<Map<String, Object>> handleCuentaNoVerificada(CuentaNoVerificadaException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(e.getBody());
+    }
+
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<Map<String, String>> handleResponseStatus(org.springframework.web.server.ResponseStatusException e) {
+        String message = e.getReason() != null ? e.getReason() : "Error";
+        return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", message));
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, String>> handleDataIntegrity(org.springframework.dao.DataIntegrityViolationException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("message", "Conflicto de datos"));
+    }
+
 }
