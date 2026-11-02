@@ -80,6 +80,7 @@ class AuthServiceTest {
         assertThat(response.getToken()).isEqualTo("token-falso");
         assertThat(response.getCorreoInstitucional()).isEqualTo(usuario.getCorreoInstitucional());
         assertThat(response.getRol()).isEqualTo("ESTUDIANTE");
+        assertThat(response.getSedeId()).isEqualTo(2);
 
         verify(authenticationManager).authenticate(any());
     }
@@ -218,6 +219,7 @@ class AuthServiceTest {
         return Usuario.builder()
                 .id(1)
                 .rol(rol)
+                .sede(com.valley.ubicate.model.Sede.builder().id(2).nombre("Palmira").build())
                 .correoInstitucional("test@correounivalle.edu.co")
                 .nombre("Usuario Prueba")
                 .contraseniaHash("hash")

@@ -1,13 +1,18 @@
 package com.valley.ubicate.exception;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+import com.fasterxml.jackson.databind.JsonMappingException;
 
 //@esteban moreno
 //manejador global de excepciones, convierte las excepciones de negocio en
@@ -46,14 +51,82 @@ public class GlobalExceptionHandler {
     //errores de las anotaciones @Email/@NotBlank de los dto, responde con el
     //mismo formato {message} para que el cliente reciba un mensaje claro
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> handleValidationErrors(MethodArgumentNotValidException e) {
-        String message = e.getBindingResult().getFieldErrors().stream()
+    public ResponseEntity<Map<String, Object>> handleValidationErrors(MethodArgumentNotValidException e) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        for (FieldError fieldError : e.getBindingResult().getFieldErrors()) {
+            errors.putIfAbsent(fieldError.getField(), fieldError.getDefaultMessage());
+        }
+
+        String message = errors.values().stream()
                 .findFirst()
-                .map(FieldError::getDefaultMessage)
                 .orElse("Datos de entrada invalidos");
 
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("message", message));
+        return errorResponse(HttpStatus.BAD_REQUEST, errors, message);
+    }
+
+    @ExceptionHandler(BloqueDuplicadoException.class)
+    public ResponseEntity<Map<String, Object>> handleBloqueDuplicado(BloqueDuplicadoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("nombre", e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(EspacioDuplicadoException.class)
+    public ResponseEntity<Map<String, Object>> handleEspacioDuplicado(EspacioDuplicadoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("codigo", e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(SolicitudEspacioInvalidaException.class)
+    public ResponseEntity<Map<String, Object>> handleSolicitudEspacioInvalida(SolicitudEspacioInvalidaException e) {
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(SolicitudBloqueInvalidaException.class)
+    public ResponseEntity<Map<String, Object>> handleSolicitudBloqueInvalida(SolicitudBloqueInvalidaException e) {
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(EspacioEnUsoException.class)
+    public ResponseEntity<Map<String, Object>> handleEspacioEnUso(EspacioEnUsoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("id", e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(EspacioReferenciaNoEncontradaException.class)
+    public ResponseEntity<Map<String, Object>> handleEspacioReferenciaNoEncontrada(
+            EspacioReferenciaNoEncontradaException e) {
+        return errorResponse(HttpStatus.NOT_FOUND, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(AdminSinSedeException.class)
+    public ResponseEntity<Map<String, Object>> handleAdminSinSede(AdminSinSedeException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("sede", e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException e) {
+        String field = "body";
+        String message = "El cuerpo de la solicitud no es válido";
+
+        Throwable cause = e.getMostSpecificCause();
+        if (cause instanceof JsonMappingException jsonMappingException
+                && !jsonMappingException.getPath().isEmpty()) {
+            String fieldName = jsonMappingException.getPath().get(0).getFieldName();
+            if (fieldName != null) {
+                field = fieldName;
+            }
+        }
+
+        if ("pisos".equals(field)) {
+            message = "El número de pisos debe ser un número entero";
+        } else if ("piso".equals(field)) {
+            message = "El piso debe ser un número entero";
+        }
+
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of(field, message), message);
+    }
+
+    private ResponseEntity<Map<String, Object>> errorResponse(HttpStatus status,
+            Map<String, String> errors, String message) {
+        return ResponseEntity.status(status)
+                .body(Map.of("errors", errors, "message", message));
     }
 
     @ExceptionHandler(CuentaNoVerificadaException.class)

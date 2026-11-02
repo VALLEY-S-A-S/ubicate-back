@@ -153,6 +153,7 @@ public class AuthService {
                 .correoInstitucional(usuario.getCorreoInstitucional())
                 .nombre(usuario.getNombre())
                 .rol(usuario.getRol().getNombre())
+                .sedeId(usuario.getSede() != null ? usuario.getSede().getId() : null)
                 .build();
     }
 

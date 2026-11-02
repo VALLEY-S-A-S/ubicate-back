@@ -3,6 +3,7 @@ package com.valley.ubicate.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.valley.ubicate.dto.BloqueResponse;
 import com.valley.ubicate.dto.PisoResponse;
@@ -59,6 +60,7 @@ public class EspacioFiltroService {
     //@esteban moreno
     //pisos, opcionalmente filtrados por bloque; 404 si el bloque no existe
     //o si no hay pisos
+    @Transactional(readOnly = true)
     public List<PisoResponse> listarPisos(Integer bloqueId) {
         List<Piso> pisos;
         if (bloqueId == null) {
