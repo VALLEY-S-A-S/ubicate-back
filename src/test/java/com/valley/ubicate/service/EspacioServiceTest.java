@@ -3,6 +3,7 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -27,6 +28,7 @@ import com.valley.ubicate.dto.EspacioResponse;
 import com.valley.ubicate.dto.PageResponse;
 import com.valley.ubicate.exception.AdminSinSedeException;
 import com.valley.ubicate.exception.EspacioDuplicadoException;
+import com.valley.ubicate.exception.EspacioEnUsoException;
 import com.valley.ubicate.exception.EspacioReferenciaNoEncontradaException;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.SolicitudEspacioInvalidaException;
@@ -438,6 +440,147 @@ class EspacioServiceTest {
         assertThatThrownBy(() -> espacioService.crear(request, CORREO_ADMIN))
                 .isInstanceOf(EspacioReferenciaNoEncontradaException.class)
                 .hasMessage("Usuario administrador no encontrado");
+    }
+
+    @Test
+    void editar_actualizaCodigoNombreTipoYUbicacion() {
+        Sede sede = adminConSede().getSede();
+        Bloque bloque = bloque(3, "A", 4, sede);
+        Piso piso = Piso.builder().id(20).numero(2).bloque(bloque).build();
+        Espacio espacio = espacioAdmin(5, piso);
+
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(5)).thenReturn(Optional.of(espacio));
+        when(tipoEspacioRepository.findById(2))
+                .thenReturn(Optional.of(TipoEspacio.builder().id(2).nombre("Laboratorio").build()));
+        when(bloqueRepository.findById(3)).thenReturn(Optional.of(bloque));
+        when(pisoRepository.findByBloqueIdAndNumero(3, 2)).thenReturn(Optional.of(piso));
+        when(espacioRepository.existsBySedeIdAndCodigoAndIdNot(2, "LAB-201", 5)).thenReturn(false);
+        when(espacioRepository.saveAndFlush(any(Espacio.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EspacioRequest request = EspacioRequest.builder()
+                .tipoEspacioId(2)
+                .codigo("lab-201")
+                .nombre("Laboratorio 201")
+                .bloqueId(3)
+                .piso(2)
+                .build();
+
+        EspacioResponse result = espacioService.editar(5, request, CORREO_ADMIN);
+
+        assertThat(result.getCodigo()).isEqualTo("LAB-201");
+        assertThat(result.getNombre()).isEqualTo("Laboratorio 201");
+        assertThat(result.getTipoEspacioId()).isEqualTo(2);
+        assertThat(result.getPisoId()).isEqualTo(20);
+    }
+
+    @Test
+    void editar_noExistente_lanza404() {
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(99)).thenReturn(Optional.empty());
+
+        EspacioRequest request = EspacioRequest.builder()
+                .tipoEspacioId(1).codigo("SAL-1").nombre("S").build();
+
+        assertThatThrownBy(() -> espacioService.editar(99, request, CORREO_ADMIN))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Espacio no encontrado");
+    }
+
+    @Test
+    void editar_codigoDuplicado_lanzaEspacioDuplicado() {
+        Sede sede = adminConSede().getSede();
+        Espacio espacio = espacioAdmin(5, null);
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(5)).thenReturn(Optional.of(espacio));
+        when(tipoEspacioRepository.findById(1)).thenReturn(Optional.of(tipoEspacio()));
+        when(espacioRepository.existsBySedeIdAndCodigoAndIdNot(2, "SAL-999", 5)).thenReturn(true);
+
+        EspacioRequest request = EspacioRequest.builder()
+                .tipoEspacioId(1).codigo("SAL-999").nombre("Salón").build();
+
+        assertThatThrownBy(() -> espacioService.editar(5, request, CORREO_ADMIN))
+                .isInstanceOf(EspacioDuplicadoException.class);
+    }
+
+    @Test
+    void cambiarEstado_valido_actualizaEstado() {
+        Sede sede = adminConSede().getSede();
+        Espacio espacio = espacioAdmin(5, null);
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(5)).thenReturn(Optional.of(espacio));
+        when(espacioRepository.saveAndFlush(any(Espacio.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EspacioResponse result = espacioService.cambiarEstado(5, "deshabilitado", CORREO_ADMIN);
+
+        assertThat(result.getEstado()).isEqualTo("DESHABILITADO");
+    }
+
+    @Test
+    void cambiarEstado_invalido_lanzaSolicitudInvalida() {
+        Sede sede = adminConSede().getSede();
+        Espacio espacio = espacioAdmin(5, null);
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(5)).thenReturn(Optional.of(espacio));
+
+        assertThatThrownBy(() -> espacioService.cambiarEstado(5, "ROTO", CORREO_ADMIN))
+                .isInstanceOf(SolicitudEspacioInvalidaException.class)
+                .hasMessage("El estado debe ser DISPONIBLE o DESHABILITADO");
+    }
+
+    @Test
+    void eliminar_sinDependencias_borra() {
+        Sede sede = adminConSede().getSede();
+        Espacio espacio = espacioAdmin(5, null);
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(5)).thenReturn(Optional.of(espacio));
+
+        espacioService.eliminar(5, CORREO_ADMIN);
+
+        verify(espacioRepository).delete(espacio);
+        verify(espacioRepository).flush();
+    }
+
+    @Test
+    void eliminar_enUso_lanzaEspacioEnUso() {
+        Sede sede = adminConSede().getSede();
+        Espacio espacio = espacioAdmin(5, null);
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(5)).thenReturn(Optional.of(espacio));
+        doThrow(new DataIntegrityViolationException("fk")).when(espacioRepository).flush();
+
+        assertThatThrownBy(() -> espacioService.eliminar(5, CORREO_ADMIN))
+                .isInstanceOf(EspacioEnUsoException.class);
+    }
+
+    @Test
+    void eliminar_noExistente_lanza404() {
+        when(usuarioRepository.findByCorreoInstitucional(CORREO_ADMIN))
+                .thenReturn(Optional.of(adminConSede()));
+        when(espacioRepository.findById(99)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> espacioService.eliminar(99, CORREO_ADMIN))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Espacio no encontrado");
+    }
+
+    private Espacio espacioAdmin(Integer id, Piso piso) {
+        return Espacio.builder()
+                .id(id)
+                .sede(Sede.builder().id(2).nombre("Palmira").build())
+                .tipoEspacio(tipoEspacio())
+                .piso(piso)
+                .codigo("SAL-" + id)
+                .nombre("Salón " + id)
+                .estado("DISPONIBLE")
+                .build();
     }
 
     private Usuario adminConSede() {

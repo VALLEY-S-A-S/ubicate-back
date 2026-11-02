@@ -4,8 +4,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -168,6 +171,88 @@ class EspacioControllerSecurityTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.piso").value("El piso debe ser un número entero"))
                 .andExpect(jsonPath("$.message").value("El piso debe ser un número entero"));
+    }
+
+    @Test
+    @WithMockUser(username = CORREO_ADMIN, roles = "ADMIN")
+    void editar_conAdmin_retorna200() throws Exception {
+        when(espacioService.editar(eq(1), any(EspacioRequest.class), eq(CORREO_ADMIN)))
+                .thenReturn(EspacioResponse.builder().id(1).codigo("SAL-102").nombre("Salón 102").build());
+
+        mockMvc.perform(put("/api/espacios/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipoEspacioId\":1,\"codigo\":\"SAL-102\",\"nombre\":\"Salón 102\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigo").value("SAL-102"));
+    }
+
+    @Test
+    void editar_sinToken_retorna401Json() throws Exception {
+        mockMvc.perform(put("/api/espacios/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipoEspacioId\":1,\"codigo\":\"SAL-102\",\"nombre\":\"Salón 102\"}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errors.auth").value("No autenticado"));
+    }
+
+    @Test
+    @WithMockUser(username = "estudiante@correounivalle.edu.co", roles = "ESTUDIANTE")
+    void editar_conEstudiante_retorna403Json() throws Exception {
+        mockMvc.perform(put("/api/espacios/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"tipoEspacioId\":1,\"codigo\":\"SAL-102\",\"nombre\":\"Salón 102\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.auth").exists());
+    }
+
+    @Test
+    @WithMockUser(username = CORREO_ADMIN, roles = "ADMIN")
+    void cambiarEstado_conAdmin_retorna200() throws Exception {
+        when(espacioService.cambiarEstado(eq(1), eq("DESHABILITADO"), eq(CORREO_ADMIN)))
+                .thenReturn(EspacioResponse.builder().id(1).codigo("SAL-101").estado("DESHABILITADO").build());
+
+        mockMvc.perform(patch("/api/espacios/1/estado")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estado\":\"DESHABILITADO\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("DESHABILITADO"));
+    }
+
+    @Test
+    @WithMockUser(username = CORREO_ADMIN, roles = "ADMIN")
+    void cambiarEstado_valorInvalido_retorna400() throws Exception {
+        when(espacioService.cambiarEstado(eq(1), eq("ROTO"), eq(CORREO_ADMIN)))
+                .thenThrow(new SolicitudEspacioInvalidaException(
+                        "estado", "El estado debe ser DISPONIBLE o DESHABILITADO"));
+
+        mockMvc.perform(patch("/api/espacios/1/estado")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estado\":\"ROTO\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.estado")
+                        .value("El estado debe ser DISPONIBLE o DESHABILITADO"));
+    }
+
+    @Test
+    @WithMockUser(username = CORREO_ADMIN, roles = "ADMIN")
+    void eliminar_conAdmin_retorna204() throws Exception {
+        mockMvc.perform(delete("/api/espacios/1"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void eliminar_sinToken_retorna401Json() throws Exception {
+        mockMvc.perform(delete("/api/espacios/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errors.auth").value("No autenticado"));
+    }
+
+    @Test
+    @WithMockUser(username = "estudiante@correounivalle.edu.co", roles = "ESTUDIANTE")
+    void eliminar_conEstudiante_retorna403Json() throws Exception {
+        mockMvc.perform(delete("/api/espacios/1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.auth").exists());
     }
 
     @Test

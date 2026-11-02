@@ -79,6 +79,16 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
     }
 
+    @ExceptionHandler(SolicitudBloqueInvalidaException.class)
+    public ResponseEntity<Map<String, Object>> handleSolicitudBloqueInvalida(SolicitudBloqueInvalidaException e) {
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(EspacioEnUsoException.class)
+    public ResponseEntity<Map<String, Object>> handleEspacioEnUso(EspacioEnUsoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("id", e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(EspacioReferenciaNoEncontradaException.class)
     public ResponseEntity<Map<String, Object>> handleEspacioReferenciaNoEncontrada(
             EspacioReferenciaNoEncontradaException e) {

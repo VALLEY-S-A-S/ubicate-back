@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -179,6 +180,51 @@ class BloqueControllerSecurityTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.errors.sede").value("El administrador no tiene una sede asignada"))
                 .andExpect(jsonPath("$.message").value("El administrador no tiene una sede asignada"));
+    }
+
+    @Test
+    @WithMockUser(username = CORREO_ADMIN, roles = "ADMIN")
+    void editar_conAdmin_retorna200() throws Exception {
+        when(bloqueService.editar(eq(1), any(BloqueRequest.class), eq(CORREO_ADMIN)))
+                .thenReturn(BloqueAdminResponse.builder().id(1).nombre("Bloque B").pisos(5).build());
+
+        mockMvc.perform(put("/api/bloques/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Bloque B\",\"pisos\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.nombre").value("Bloque B"))
+                .andExpect(jsonPath("$.pisos").value(5));
+    }
+
+    @Test
+    void editar_sinToken_retorna401Json() throws Exception {
+        mockMvc.perform(put("/api/bloques/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Bloque B\",\"pisos\":5}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.errors.auth").value("No autenticado"));
+    }
+
+    @Test
+    @WithMockUser(username = "estudiante@correounivalle.edu.co", roles = "ESTUDIANTE")
+    void editar_conEstudiante_retorna403Json() throws Exception {
+        mockMvc.perform(put("/api/bloques/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"Bloque B\",\"pisos\":5}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errors.auth").exists());
+    }
+
+    @Test
+    @WithMockUser(username = CORREO_ADMIN, roles = "ADMIN")
+    void editar_camposInvalidos_retorna400ConErrores() throws Exception {
+        mockMvc.perform(put("/api/bloques/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"   \",\"pisos\":0}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.nombre").value("Este campo es obligatorio"))
+                .andExpect(jsonPath("$.errors.pisos").exists());
     }
 
     @Test

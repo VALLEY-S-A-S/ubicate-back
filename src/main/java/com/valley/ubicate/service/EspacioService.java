@@ -13,6 +13,7 @@ import com.valley.ubicate.dto.EspacioResponse;
 import com.valley.ubicate.dto.PageResponse;
 import com.valley.ubicate.exception.AdminSinSedeException;
 import com.valley.ubicate.exception.EspacioDuplicadoException;
+import com.valley.ubicate.exception.EspacioEnUsoException;
 import com.valley.ubicate.exception.EspacioReferenciaNoEncontradaException;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.SolicitudEspacioInvalidaException;
@@ -53,6 +54,7 @@ public class EspacioService {
     //lista los espacios de la sede aplicando los filtros opcionales; si la
     //sede no tiene espacios lanza 404, si el filtro no coincide devuelve 200
     //con pagina vacia para que el movil muestre su empty-state
+    @Transactional(readOnly = true)
     public PageResponse<EspacioResponse> listar(Integer sedeId, Integer tipoEspacioId,
             Integer pisoId, Integer bloqueId, Pageable pageable) {
         Integer idSedeResuelta = sedeService.resolverSedeId(sedeId);
@@ -95,6 +97,75 @@ public class EspacioService {
         }
 
         return toDto(espacio);
+    }
+
+    @Transactional
+    public EspacioResponse editar(Integer id, EspacioRequest request, String correoAdmin) {
+        Sede sede = resolverSedeAdmin(correoAdmin);
+        Espacio espacio = resolverEspacio(id, sede);
+
+        TipoEspacio tipoEspacio = tipoEspacioRepository.findById(request.getTipoEspacioId())
+                .orElseThrow(() -> new EspacioReferenciaNoEncontradaException(
+                        "tipoEspacioId", "Tipo de espacio no encontrado"));
+
+        Piso piso = resolverPiso(request, sede);
+
+        String codigo = request.getCodigo().trim().toUpperCase(Locale.ROOT);
+        if (espacioRepository.existsBySedeIdAndCodigoAndIdNot(sede.getId(), codigo, id)) {
+            throw new EspacioDuplicadoException();
+        }
+
+        espacio.setTipoEspacio(tipoEspacio);
+        espacio.setPiso(piso);
+        espacio.setCodigo(codigo);
+        espacio.setNombre(request.getNombre().trim());
+
+        try {
+            espacio = espacioRepository.saveAndFlush(espacio);
+        } catch (DataIntegrityViolationException e) {
+            throw new EspacioDuplicadoException();
+        }
+
+        return toDto(espacio);
+    }
+
+    @Transactional
+    public EspacioResponse cambiarEstado(Integer id, String estado, String correoAdmin) {
+        Sede sede = resolverSedeAdmin(correoAdmin);
+        Espacio espacio = resolverEspacio(id, sede);
+
+        String estadoNormalizado = estado == null ? "" : estado.trim().toUpperCase(Locale.ROOT);
+        if (!"DISPONIBLE".equals(estadoNormalizado) && !"DESHABILITADO".equals(estadoNormalizado)) {
+            throw new SolicitudEspacioInvalidaException("estado",
+                    "El estado debe ser DISPONIBLE o DESHABILITADO");
+        }
+
+        espacio.setEstado(estadoNormalizado);
+        return toDto(espacioRepository.saveAndFlush(espacio));
+    }
+
+    @Transactional
+    public void eliminar(Integer id, String correoAdmin) {
+        Sede sede = resolverSedeAdmin(correoAdmin);
+        Espacio espacio = resolverEspacio(id, sede);
+
+        try {
+            espacioRepository.delete(espacio);
+            espacioRepository.flush();
+        } catch (DataIntegrityViolationException e) {
+            throw new EspacioEnUsoException();
+        }
+    }
+
+    private Espacio resolverEspacio(Integer id, Sede sede) {
+        Espacio espacio = espacioRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Espacio no encontrado"));
+
+        if (espacio.getSede() == null || !espacio.getSede().getId().equals(sede.getId())) {
+            throw new RecursoNoEncontradoException("Espacio no encontrado");
+        }
+
+        return espacio;
     }
 
     private Sede resolverSedeAdmin(String correoAdmin) {
