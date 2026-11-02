@@ -26,7 +26,7 @@ public class EspacioFiltroController {
         return ResponseEntity.ok(espacioFiltroService.listarTiposEspacio());
     }
 
-    @GetMapping("/api/bloques")
+    @GetMapping("/api/espacios/bloques")
     public ResponseEntity<List<BloqueResponse>> listarBloques(
             @RequestParam(required = false) Integer sedeId) {
         return ResponseEntity.ok(espacioFiltroService.listarBloques(sedeId));
