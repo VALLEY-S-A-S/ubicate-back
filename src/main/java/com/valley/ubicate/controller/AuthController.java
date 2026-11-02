@@ -79,7 +79,7 @@ public class AuthController {
             <title>Verificación de Cuenta - Ubícate</title>
         </head>
         <body style="margin: 0; padding: 0; background-color: #F4F6F9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh;">
-            <div style="background-color: #FFFFFF; width: 90%; max-width: 450px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center;">
+            <div style="background-color: #FFFFFF; width: 90%%; max-width: 450px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center;">
                 <div style="background-color: %s; padding: 30px 20px;">
                     <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; font-weight: 700;">Ubícate Univalle</h1>
                 </div>
