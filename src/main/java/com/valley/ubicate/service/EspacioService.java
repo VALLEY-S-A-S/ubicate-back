@@ -3,6 +3,7 @@ package com.valley.ubicate.service;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.valley.ubicate.dto.EspacioResponse;
 import com.valley.ubicate.dto.PageResponse;
@@ -25,6 +26,10 @@ public class EspacioService {
     //lista los espacios de la sede aplicando los filtros opcionales; si la
     //sede no tiene espacios lanza 404, si el filtro no coincide devuelve 200
     //con pagina vacia para que el movil muestre su empty-state
+    //@esteban moreno
+    //@Transactional abre la sesion durante el mapeo para evitar
+    //LazyInitializationException; luego se cambiara por @EntityGraph en el repo
+    @Transactional(readOnly = true)
     public PageResponse<EspacioResponse> listar(Integer sedeId, Integer tipoEspacioId,
             Integer pisoId, Integer bloqueId, Pageable pageable) {
         Integer idSedeResuelta = sedeService.resolverSedeId(sedeId);
