@@ -69,6 +69,22 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.CONFLICT, Map.of("nombre", e.getMessage()), e.getMessage());
     }
 
+    @ExceptionHandler(EspacioDuplicadoException.class)
+    public ResponseEntity<Map<String, Object>> handleEspacioDuplicado(EspacioDuplicadoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("codigo", e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(SolicitudEspacioInvalidaException.class)
+    public ResponseEntity<Map<String, Object>> handleSolicitudEspacioInvalida(SolicitudEspacioInvalidaException e) {
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(EspacioReferenciaNoEncontradaException.class)
+    public ResponseEntity<Map<String, Object>> handleEspacioReferenciaNoEncontrada(
+            EspacioReferenciaNoEncontradaException e) {
+        return errorResponse(HttpStatus.NOT_FOUND, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(AdminSinSedeException.class)
     public ResponseEntity<Map<String, Object>> handleAdminSinSede(AdminSinSedeException e) {
         return errorResponse(HttpStatus.CONFLICT, Map.of("sede", e.getMessage()), e.getMessage());
@@ -96,6 +112,8 @@ public class GlobalExceptionHandler {
 
         if ("pisos".equals(field)) {
             message = "El número de pisos debe ser un número entero";
+        } else if ("piso".equals(field)) {
+            message = "El piso debe ser un número entero";
         }
 
         return errorResponse(HttpStatus.BAD_REQUEST, Map.of(field, message), message);

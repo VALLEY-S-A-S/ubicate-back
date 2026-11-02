@@ -30,4 +30,6 @@ public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
     //indica si la sede tiene al menos un espacio, para distinguir 404 (sede
     //vacia) de 200 con pagina vacia (filtro sin coincidencias)
     boolean existsBySedeId(Integer sedeId);
+
+    boolean existsBySedeIdAndCodigo(Integer sedeId, String codigo);
 }

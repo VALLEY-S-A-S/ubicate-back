@@ -94,7 +94,8 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/health").permitAll()
-                        .requestMatchers("/api/espacios", "/api/espacios/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/espacios", "/api/espacios/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/espacios").hasRole("ADMIN")
                         .requestMatchers("/api/tipos-espacio", "/api/tipos-espacio/**").permitAll()
                         .requestMatchers("/api/bloques", "/api/bloques/**").hasRole("ADMIN")
                         .requestMatchers("/api/pisos", "/api/pisos/**").permitAll()
