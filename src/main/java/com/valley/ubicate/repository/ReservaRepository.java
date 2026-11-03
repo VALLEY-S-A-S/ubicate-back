@@ -26,4 +26,40 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
             @Param("ids") List<Integer> ids,
             @Param("inicio") LocalDateTime inicio,
             @Param("fin") LocalDateTime fin);
+
+    @Query("""
+            SELECT COUNT(r) > 0 FROM Reserva r
+            WHERE r.espacio.id = :espacioId
+              AND r.canceladaEn IS NULL
+              AND r.inicio < :fin
+              AND r.fin > :inicio
+            """)
+    boolean existeCruceEspacio(
+            @Param("espacioId") Integer espacioId,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fin") LocalDateTime fin);
+
+    @Query("""
+            SELECT COUNT(r) > 0 FROM Reserva r
+            WHERE r.solicitante.id = :solicitanteId
+              AND r.canceladaEn IS NULL
+              AND r.inicio < :fin
+              AND r.fin > :inicio
+            """)
+    boolean existeCruceSolicitante(
+            @Param("solicitanteId") Integer solicitanteId,
+            @Param("inicio") LocalDateTime inicio,
+            @Param("fin") LocalDateTime fin);
+
+    @Query("""
+            SELECT r FROM Reserva r
+            JOIN FETCH r.espacio e
+            LEFT JOIN FETCH e.sede
+            LEFT JOIN FETCH e.tipoEspacio
+            LEFT JOIN FETCH e.piso p
+            LEFT JOIN FETCH p.bloque
+            WHERE r.solicitante.id = :solicitanteId
+            ORDER BY r.inicio DESC
+            """)
+    List<Reserva> findMisReservas(@Param("solicitanteId") Integer solicitanteId);
 }

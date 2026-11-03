@@ -1,0 +1,45 @@
+package com.valley.ubicate.service;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+
+import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
+
+final class HorarioReserva {
+
+    private static final LocalTime APERTURA = LocalTime.of(7, 0);
+    private static final LocalTime CIERRE = LocalTime.of(22, 0);
+
+    private HorarioReserva() {
+    }
+
+    static void validarFranja(LocalTime horaInicio, LocalTime horaFin) {
+        if (horaInicio == null || horaFin == null) {
+            throw new SolicitudReservaInvalidaException("horaInicio",
+                    "La hora de inicio y la hora de fin son obligatorias");
+        }
+
+        if (horaInicio.isBefore(APERTURA) || horaFin.isAfter(CIERRE)) {
+            throw new SolicitudReservaInvalidaException("horaInicio",
+                    "La reserva debe estar entre las 07:00 y las 22:00");
+        }
+
+        if (!horaFin.isAfter(horaInicio)) {
+            throw new SolicitudReservaInvalidaException("horaFin",
+                    "La hora de fin debe ser posterior a la hora de inicio");
+        }
+    }
+
+    static void validarFechaFutura(LocalDate fecha, LocalTime horaInicio) {
+        if (fecha == null || horaInicio == null) {
+            throw new SolicitudReservaInvalidaException("fecha",
+                    "La fecha y la hora de inicio son obligatorias");
+        }
+
+        if (LocalDateTime.of(fecha, horaInicio).isBefore(LocalDateTime.now())) {
+            throw new SolicitudReservaInvalidaException("fecha",
+                    "No se pueden realizar reservas con fechas u horarios anteriores a la fecha actual");
+        }
+    }
+}

@@ -100,6 +100,16 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.CONFLICT, Map.of("sede", e.getMessage()), e.getMessage());
     }
 
+    @ExceptionHandler(SolicitudReservaInvalidaException.class)
+    public ResponseEntity<Map<String, Object>> handleSolicitudReservaInvalida(SolicitudReservaInvalidaException e) {
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    @ExceptionHandler(ReservaConflictoException.class)
+    public ResponseEntity<Map<String, Object>> handleReservaConflicto(ReservaConflictoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException e) {
         String field = "body";
