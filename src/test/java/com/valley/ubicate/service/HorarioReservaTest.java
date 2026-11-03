@@ -1,0 +1,43 @@
+package com.valley.ubicate.service;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.LocalTime;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
+
+// @juan david - pruebas de limites de la franja horaria de reservas.
+class HorarioReservaTest {
+
+    @ParameterizedTest(name = "{0}-{1} valida={2}")
+    @CsvSource({
+            "07:00, 08:00, true",
+            "12:15, 13:15, true",
+            "12:15, 12:30, true",
+            "12:01, 13:00, true",
+            "13:01, 14:01, true",
+            "21:00, 22:00, true",
+            "12:15, 13:16, false",
+            "12:00, 13:01, false",
+            "12:15, 12:15, false",
+            "13:00, 12:30, false",
+            "06:59, 07:30, false",
+            "21:30, 22:01, false"
+    })
+    void validarFranja_respetaLimitesDeDuracionYHorario(String inicio, String fin, boolean valida) {
+        LocalTime horaInicio = LocalTime.parse(inicio);
+        LocalTime horaFin = LocalTime.parse(fin);
+
+        if (valida) {
+            assertThatCode(() -> HorarioReserva.validarFranja(horaInicio, horaFin))
+                    .doesNotThrowAnyException();
+        } else {
+            assertThatThrownBy(() -> HorarioReserva.validarFranja(horaInicio, horaFin))
+                    .isInstanceOf(SolicitudReservaInvalidaException.class);
+        }
+    }
+}
