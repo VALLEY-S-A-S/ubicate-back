@@ -6,6 +6,7 @@ import java.time.LocalTime;
 
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 
+// @juan david - validaciones compartidas de fecha y franja horaria.
 final class HorarioReserva {
 
     private static final LocalTime APERTURA = LocalTime.of(7, 0);

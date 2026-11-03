@@ -19,6 +19,7 @@ import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
 @Service
+// @juan david - reglas de negocio para crear, consultar y cancelar reservas.
 public class ReservaService {
 
     private final ReservaRepository reservaRepository;
@@ -34,6 +35,7 @@ public class ReservaService {
     }
 
     @Transactional
+    // @juan david - valida la solicitud y registra una reserva confirmada.
     public ReservaResponse crear(ReservaRequest request, String correoUsuario) {
         HorarioReserva.validarFranja(request.getHoraInicio(), request.getHoraFin());
         HorarioReserva.validarFechaFutura(request.getFecha(), request.getHoraInicio());
@@ -77,6 +79,7 @@ public class ReservaService {
     }
 
     @Transactional(readOnly = true)
+    // @juan david - lista las reservas del solicitante.
     public List<ReservaResponse> listarMisReservas(String correoUsuario) {
         Usuario solicitante = usuarioRepository.findByCorreoInstitucional(correoUsuario)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
@@ -88,6 +91,7 @@ public class ReservaService {
     }
 
     @Transactional
+    // @juan david - valida la propiedad y cancela una reserva futura.
     public ReservaResponse cancelar(Integer id, String correoUsuario) {
         Usuario solicitante = usuarioRepository.findByCorreoInstitucional(correoUsuario)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
