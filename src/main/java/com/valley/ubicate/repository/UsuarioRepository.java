@@ -11,7 +11,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     //metodo para encontrar el usuario por el correo institucional, se usa
     //entitygraph para traer el rol de forma eager y evitar la carga perezosa
     //fuera de transaccion
-    @EntityGraph(attributePaths = "rol")
+    @EntityGraph(attributePaths = {"rol", "sede"})
     Optional<Usuario> findByCorreoInstitucional(String correoInstitucional);
 
 }
