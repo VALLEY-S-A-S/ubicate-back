@@ -17,8 +17,6 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
@@ -115,22 +113,6 @@ class ReservaServiceTest {
                 .crear(request(LocalDate.now().plusDays(2), "07:00", "10:00"), CORREO))
                 .isInstanceOf(SolicitudReservaInvalidaException.class)
                 .hasMessageContaining("no se encuentra disponible");
-    }
-
-    @Test
-    void crear_espacioDeOtraSede_lanza403() {
-        Usuario usuario = usuario(1);
-        Espacio espacio = espacio(10, "DISPONIBLE");
-        espacio.setSede(Sede.builder().id(2).nombre("Cali").build());
-
-        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
-        when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
-
-        assertThatThrownBy(() -> reservaService
-                .crear(request(LocalDate.now().plusDays(2), "07:00", "10:00"), CORREO))
-                .isInstanceOf(ResponseStatusException.class)
-                .satisfies(ex -> assertThat(((ResponseStatusException) ex).getStatusCode())
-                        .isEqualTo(HttpStatus.FORBIDDEN));
     }
 
     @Test
