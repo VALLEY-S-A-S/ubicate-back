@@ -68,13 +68,13 @@ class ReservaServiceTest {
             return reserva;
         });
 
-        ReservaResponse response = reservaService.crear(request(fecha, "08:00", "09:30"), CORREO);
+        ReservaResponse response = reservaService.crear(request(fecha, "08:00", "09:00"), CORREO);
 
         assertThat(response.getId()).isEqualTo(5);
         assertThat(response.getEstado()).isEqualTo("CONFIRMADA");
         assertThat(response.getFecha()).isEqualTo(fecha);
         assertThat(response.getHoraInicio()).isEqualTo(LocalTime.of(8, 0));
-        assertThat(response.getHoraFin()).isEqualTo(LocalTime.of(9, 30));
+        assertThat(response.getHoraFin()).isEqualTo(LocalTime.of(9, 0));
         assertThat(response.getEspacioNombre()).isEqualTo("Salón 301");
         assertThat(response.getBloqueNombre()).isEqualTo("Bloque A");
         assertThat(response.getPisoNumero()).isEqualTo(1);
@@ -93,8 +93,17 @@ class ReservaServiceTest {
     }
 
     @Test
+    void crear_duracionMayorAUnaHora_lanza400() {
+        ReservaRequest request = request(LocalDate.now().plusDays(2), "07:00", "09:00");
+
+        assertThatThrownBy(() -> reservaService.crear(request, CORREO))
+                .isInstanceOf(SolicitudReservaInvalidaException.class)
+                .hasMessageContaining("1 hora");
+    }
+
+    @Test
     void crear_fechaPasada_lanza400() {
-        ReservaRequest request = request(LocalDate.now().minusDays(1), "07:00", "10:00");
+        ReservaRequest request = request(LocalDate.now().minusDays(1), "07:00", "08:00");
 
         assertThatThrownBy(() -> reservaService.crear(request, CORREO))
                 .isInstanceOf(SolicitudReservaInvalidaException.class)
@@ -110,7 +119,7 @@ class ReservaServiceTest {
         when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
 
         assertThatThrownBy(() -> reservaService
-                .crear(request(LocalDate.now().plusDays(2), "07:00", "10:00"), CORREO))
+                .crear(request(LocalDate.now().plusDays(2), "07:00", "08:00"), CORREO))
                 .isInstanceOf(SolicitudReservaInvalidaException.class)
                 .hasMessageContaining("no se encuentra disponible");
     }
@@ -125,7 +134,7 @@ class ReservaServiceTest {
         when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> reservaService
-                .crear(request(LocalDate.now().plusDays(2), "07:00", "10:00"), CORREO))
+                .crear(request(LocalDate.now().plusDays(2), "07:00", "08:00"), CORREO))
                 .isInstanceOf(ReservaConflictoException.class)
                 .hasMessageContaining("salón");
     }
@@ -141,7 +150,7 @@ class ReservaServiceTest {
         when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> reservaService
-                .crear(request(LocalDate.now().plusDays(2), "07:00", "10:00"), CORREO))
+                .crear(request(LocalDate.now().plusDays(2), "07:00", "08:00"), CORREO))
                 .isInstanceOf(ReservaConflictoException.class)
                 .hasMessageContaining("dos reservas");
     }

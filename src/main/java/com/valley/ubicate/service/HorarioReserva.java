@@ -1,5 +1,6 @@
 package com.valley.ubicate.service;
 
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -29,6 +30,12 @@ final class HorarioReserva {
         if (!horaFin.isAfter(horaInicio)) {
             throw new SolicitudReservaInvalidaException("horaFin",
                     "La hora de fin debe ser posterior a la hora de inicio");
+        }
+
+        // @juan david - una reserva no puede superar una hora de duracion
+        if (Duration.between(horaInicio, horaFin).toMinutes() > 60) {
+            throw new SolicitudReservaInvalidaException("horaFin",
+                    "La reserva no puede superar 1 hora");
         }
     }
 
