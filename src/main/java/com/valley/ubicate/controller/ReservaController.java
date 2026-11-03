@@ -21,6 +21,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/reservas")
+// @juan david - expone la creacion, consulta y cancelacion de reservas.
 public class ReservaController {
 
     private final ReservaService reservaService;
@@ -29,6 +30,7 @@ public class ReservaController {
         this.reservaService = reservaService;
     }
 
+    // @juan david - crea una reserva para el usuario autenticado.
     @PostMapping
     public ResponseEntity<ReservaResponse> crear(@Valid @RequestBody ReservaRequest request,
             Authentication authentication) {
@@ -36,11 +38,13 @@ public class ReservaController {
                 .body(reservaService.crear(request, authentication.getName()));
     }
 
+    // @juan david - lista las reservas del usuario autenticado.
     @GetMapping("/mis-reservas")
     public ResponseEntity<List<ReservaResponse>> listarMisReservas(Authentication authentication) {
         return ResponseEntity.ok(reservaService.listarMisReservas(authentication.getName()));
     }
 
+    // @juan david - cancela una reserva del usuario autenticado.
     @PatchMapping("/{id}/cancelar")
     public ResponseEntity<ReservaResponse> cancelar(@PathVariable Integer id,
             Authentication authentication) {

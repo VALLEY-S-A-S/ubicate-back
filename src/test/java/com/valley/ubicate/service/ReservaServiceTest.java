@@ -37,6 +37,7 @@ import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
 @ExtendWith(MockitoExtension.class)
+// @juan david - pruebas de reglas de negocio de reservas.
 class ReservaServiceTest {
 
     private static final String CORREO = "estudiante@correounivalle.edu.co";

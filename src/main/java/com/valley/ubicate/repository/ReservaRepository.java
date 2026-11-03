@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import com.valley.ubicate.model.Reserva;
 
+// @juan david - consultas de disponibilidad y reservas del usuario.
 public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
 
     //@esteban moreno

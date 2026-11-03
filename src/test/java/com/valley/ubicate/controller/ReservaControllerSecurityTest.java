@@ -31,6 +31,7 @@ import com.valley.ubicate.service.ReservaService;
 
 @WebMvcTest(controllers = ReservaController.class)
 @Import(SecurityConfig.class)
+// @juan david - pruebas de seguridad y roles del controller de reservas.
 class ReservaControllerSecurityTest {
 
     private static final String CORREO = "estudiante@correounivalle.edu.co";
