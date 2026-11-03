@@ -28,6 +28,7 @@ import com.valley.ubicate.model.Rol;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TokenVerificacion;
 import com.valley.ubicate.model.Usuario;
+import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.RolRepository;
 import com.valley.ubicate.repository.SedeRepository;
 import com.valley.ubicate.repository.TokenVerificacionRepository;
@@ -52,6 +53,7 @@ public class AuthService {
     private final SedeRepository sedeRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenVerificacionRepository tokenVerificacionRepository;
+    private final MatriculaRepository matriculaRepository;
     private final EmailService emailService;
 
     private final SecureRandom secureRandom = new SecureRandom();
@@ -68,6 +70,7 @@ public class AuthService {
                        SedeRepository sedeRepository,
                        PasswordEncoder passwordEncoder,
                        TokenVerificacionRepository tokenVerificacionRepository,
+                       MatriculaRepository matriculaRepository,
                        EmailService emailService) {
         this.authenticationManager = authenticationManager;
         this.usuarioRepository = usuarioRepository;
@@ -77,6 +80,7 @@ public class AuthService {
         this.sedeRepository = sedeRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenVerificacionRepository = tokenVerificacionRepository;
+        this.matriculaRepository = matriculaRepository;
         this.emailService = emailService;
     }
 
@@ -154,7 +158,17 @@ public class AuthService {
                 .nombre(usuario.getNombre())
                 .rol(usuario.getRol().getNombre())
                 .sedeId(usuario.getSede() != null ? usuario.getSede().getId() : null)
+                .codigoInstitucional(usuario.getCodigoInstitucional())
+                .programa(obtenerPrograma(usuario.getId()))
                 .build();
+    }
+
+    // @juan david - obtiene el programa academico del usuario usando matricula -> grupo -> programa
+    private String obtenerPrograma(Integer usuarioId) {
+        return matriculaRepository.findProgramasByEstudianteId(usuarioId)
+                .stream()
+                .findFirst()
+                .orElse(null);
     }
 
     //@santiago montenegro

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +32,7 @@ import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.Rol;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.Usuario;
+import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.RolRepository;
 import com.valley.ubicate.repository.SedeRepository;
 import com.valley.ubicate.repository.TokenVerificacionRepository;
@@ -53,6 +55,7 @@ class AuthServiceTest {
     @Mock SedeRepository sedeRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock TokenVerificacionRepository tokenVerificacionRepository;
+    @Mock MatriculaRepository matriculaRepository;
     @Mock EmailService emailService;
 
     @InjectMocks AuthService authService;
@@ -74,6 +77,8 @@ class AuthServiceTest {
         when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
                 .thenReturn(Optional.of(usuario));
         when(jwtService.generateToken(usuario)).thenReturn("token-falso");
+        when(matriculaRepository.findProgramasByEstudianteId(1))
+                .thenReturn(List.of("Ingeniería de Sistemas"));
 
         AuthResponse response = authService.login(request);
 
@@ -81,6 +86,8 @@ class AuthServiceTest {
         assertThat(response.getCorreoInstitucional()).isEqualTo(usuario.getCorreoInstitucional());
         assertThat(response.getRol()).isEqualTo("ESTUDIANTE");
         assertThat(response.getSedeId()).isEqualTo(2);
+        assertThat(response.getCodigoInstitucional()).isEqualTo("202312345");
+        assertThat(response.getPrograma()).isEqualTo("Ingeniería de Sistemas");
 
         verify(authenticationManager).authenticate(any());
     }
@@ -222,6 +229,7 @@ class AuthServiceTest {
                 .sede(com.valley.ubicate.model.Sede.builder().id(2).nombre("Palmira").build())
                 .correoInstitucional("test@correounivalle.edu.co")
                 .nombre("Usuario Prueba")
+                .codigoInstitucional("202312345")
                 .contraseniaHash("hash")
                 .estadoUsuario(EstadoUsuario.VERIFICADO)
                 .notificacionesActivas(true)
