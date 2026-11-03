@@ -3,8 +3,11 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -39,5 +42,50 @@ class HorarioReservaTest {
             assertThatThrownBy(() -> HorarioReserva.validarFranja(horaInicio, horaFin))
                     .isInstanceOf(SolicitudReservaInvalidaException.class);
         }
+    }
+
+    @Test
+    void validarFechaFutura_permiteElSiguienteMinuto() {
+        LocalDateTime ahora = LocalDateTime.of(2026, 11, 3, 17, 42, 30);
+
+        assertThatCode(() -> HorarioReserva.validarFechaFutura(
+                ahora.toLocalDate(), LocalTime.of(17, 43), ahora))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validarFechaFutura_rechazaElMinutoActual() {
+        LocalDateTime ahora = LocalDateTime.of(2026, 11, 3, 17, 42, 30);
+
+        assertThatThrownBy(() -> HorarioReserva.validarFechaFutura(
+                ahora.toLocalDate(), LocalTime.of(17, 42), ahora))
+                .isInstanceOf(SolicitudReservaInvalidaException.class);
+    }
+
+    @Test
+    void validarFechaFutura_rechazaElMinutoActualAunqueFaltenSegundos() {
+        LocalDateTime ahora = LocalDateTime.of(2026, 11, 3, 17, 43, 59);
+
+        assertThatThrownBy(() -> HorarioReserva.validarFechaFutura(
+                ahora.toLocalDate(), LocalTime.of(17, 43), ahora))
+                .isInstanceOf(SolicitudReservaInvalidaException.class);
+    }
+
+    @Test
+    void validarFechaFutura_permiteElMinutoSiguienteCuandoElActualYaEmpezo() {
+        LocalDateTime ahora = LocalDateTime.of(2026, 11, 3, 17, 43, 59);
+
+        assertThatCode(() -> HorarioReserva.validarFechaFutura(
+                ahora.toLocalDate(), LocalTime.of(17, 44), ahora))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void validarFechaFutura_rechazaUnaFechaAnterior() {
+        LocalDateTime ahora = LocalDateTime.of(2026, 11, 3, 17, 42, 30);
+
+        assertThatThrownBy(() -> HorarioReserva.validarFechaFutura(
+                LocalDate.of(2026, 11, 2), LocalTime.of(12, 15), ahora))
+                .isInstanceOf(SolicitudReservaInvalidaException.class);
     }
 }
