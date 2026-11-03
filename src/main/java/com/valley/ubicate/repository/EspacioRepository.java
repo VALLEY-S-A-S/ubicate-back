@@ -11,19 +11,29 @@ public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
 
     //@esteban moreno
     //lista paginada con filtros opcionales; los null se ignoran y los valores
-    //se combinan con AND. bloque se filtra via el join implicito piso.bloque
+    //se combinan con AND. bloque se filtra via el join implicito piso.bloque.
+    //q busca por nombre o codigo de forma insensible a mayusculas
+    //@esteban moreno
+    //LEFT JOIN en piso/bloque para que los espacios sin piso (p.ej. canchas)
+    //tambien aparezcan en el listado en vez de quedar excluidos por el join
     @Query("""
             SELECT e FROM Espacio e
+            LEFT JOIN e.piso p
+            LEFT JOIN p.bloque b
             WHERE (:sedeId IS NULL OR e.sede.id = :sedeId)
               AND (:tipoEspacioId IS NULL OR e.tipoEspacio.id = :tipoEspacioId)
-              AND (:pisoId IS NULL OR e.piso.id = :pisoId)
-              AND (:bloqueId IS NULL OR e.piso.bloque.id = :bloqueId)
+              AND (:pisoId IS NULL OR p.id = :pisoId)
+              AND (:bloqueId IS NULL OR b.id = :bloqueId)
+              AND (:q IS NULL
+                    OR LOWER(e.nombre) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+                    OR LOWER(e.codigo) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')))
             """)
     Page<Espacio> filtrarEspacios(
             @Param("sedeId") Integer sedeId,
             @Param("tipoEspacioId") Integer tipoEspacioId,
             @Param("pisoId") Integer pisoId,
             @Param("bloqueId") Integer bloqueId,
+            @Param("q") String q,
             Pageable pageable);
 
     //@esteban moreno

@@ -1,5 +1,10 @@
 package com.valley.ubicate.service;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.Locale;
 
 import org.springframework.dao.DataIntegrityViolationException;
@@ -23,9 +28,11 @@ import com.valley.ubicate.model.Piso;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TipoEspacio;
 import com.valley.ubicate.model.Usuario;
+import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.BloqueRepository;
 import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.PisoRepository;
+import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.TipoEspacioRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
@@ -33,16 +40,25 @@ import com.valley.ubicate.repository.UsuarioRepository;
 public class EspacioService {
 
     private final EspacioRepository espacioRepository;
+    private final ReservaRepository reservaRepository;
+    private final AsignacionEspacioRepository asignacionEspacioRepository;
     private final SedeService sedeService;
     private final TipoEspacioRepository tipoEspacioRepository;
     private final BloqueRepository bloqueRepository;
     private final PisoRepository pisoRepository;
     private final UsuarioRepository usuarioRepository;
 
-    public EspacioService(EspacioRepository espacioRepository, SedeService sedeService,
-            TipoEspacioRepository tipoEspacioRepository, BloqueRepository bloqueRepository,
-            PisoRepository pisoRepository, UsuarioRepository usuarioRepository) {
+    public EspacioService(EspacioRepository espacioRepository,
+            ReservaRepository reservaRepository,
+            AsignacionEspacioRepository asignacionEspacioRepository,
+            SedeService sedeService,
+            TipoEspacioRepository tipoEspacioRepository,
+            BloqueRepository bloqueRepository,
+            PisoRepository pisoRepository,
+            UsuarioRepository usuarioRepository) {
         this.espacioRepository = espacioRepository;
+        this.reservaRepository = reservaRepository;
+        this.asignacionEspacioRepository = asignacionEspacioRepository;
         this.sedeService = sedeService;
         this.tipoEspacioRepository = tipoEspacioRepository;
         this.bloqueRepository = bloqueRepository;
@@ -54,16 +70,24 @@ public class EspacioService {
     //lista los espacios de la sede aplicando los filtros opcionales; si la
     //sede no tiene espacios lanza 404, si el filtro no coincide devuelve 200
     //con pagina vacia para que el movil muestre su empty-state
+    //@esteban moreno
+    //@Transactional abre la sesion durante el mapeo para evitar
+    //LazyInitializationException; luego se cambiara por @EntityGraph en el repo
     @Transactional(readOnly = true)
     public PageResponse<EspacioResponse> listar(Integer sedeId, Integer tipoEspacioId,
-            Integer pisoId, Integer bloqueId, Pageable pageable) {
+            Integer pisoId, Integer bloqueId, String q,
+            LocalDateTime inicio, LocalDateTime fin, Pageable pageable) {
         Integer idSedeResuelta = sedeService.resolverSedeId(sedeId);
         if (!espacioRepository.existsBySedeId(idSedeResuelta)) {
             throw new RecursoNoEncontradoException("No hay espacios en el sistema");
         }
         Page<EspacioResponse> page = espacioRepository
-                .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, pageable)
+                .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, q, pageable)
                 .map(this::toDto);
+
+        if (inicio != null && fin != null) {
+            marcarDisponibilidad(page.getContent(), inicio, fin);
+        }
         return PageResponse.of(page);
     }
 
@@ -211,6 +235,27 @@ public class EspacioService {
         return pisoRepository.findByBloqueIdAndNumero(bloque.getId(), request.getPiso())
                 .orElseThrow(() -> new EspacioReferenciaNoEncontradaException(
                         "piso", "No se pudo crear el piso"));
+    }
+
+    //@esteban moreno
+    //calcula que espacios de la pagina estan ocupados en el rango consultado,
+    //uniendo las reservas activas y el horario academico (asignaciones), y
+    //marca disponible=false en los que coinciden
+    private void marcarDisponibilidad(List<EspacioResponse> espacios,
+            LocalDateTime inicio, LocalDateTime fin) {
+        List<Integer> ids = espacios.stream().map(EspacioResponse::getId).toList();
+        if (ids.isEmpty()) {
+            return;
+        }
+        Set<Integer> ocupados = new HashSet<>();
+        ocupados.addAll(reservaRepository.findEspaciosOcupadosPorReserva(ids, inicio, fin));
+
+        LocalDate fecha = inicio.toLocalDate();
+        int diaSemana = fecha.getDayOfWeek().getValue();
+        ocupados.addAll(asignacionEspacioRepository.findEspaciosOcupadosPorAsignacion(
+                ids, fecha, diaSemana, inicio.toLocalTime(), fin.toLocalTime()));
+
+        espacios.forEach(e -> e.setDisponible(!ocupados.contains(e.getId())));
     }
 
     //@esteban moreno

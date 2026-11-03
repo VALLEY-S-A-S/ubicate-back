@@ -30,4 +30,9 @@ public class EspacioResponse {
     private Integer bloqueId;
     private String bloqueNombre;
 
+    //@esteban moreno
+    //indica si el espacio esta libre en el rango consultado (solo se puebla
+    //cuando el cliente envia inicio/fin; null si no aplica disponibilidad)
+    private Boolean disponible;
+
 }

@@ -257,7 +257,7 @@ class EspacioControllerSecurityTest {
 
     @Test
     void listarEspacios_sinToken_sigueSiendoPublico() throws Exception {
-        when(espacioService.listar(isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
+        when(espacioService.listar(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(PageResponse.<EspacioResponse>builder()
                         .content(List.of(EspacioResponse.builder().id(1).codigo("SAL-101").build()))
                         .page(0)

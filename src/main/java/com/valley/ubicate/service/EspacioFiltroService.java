@@ -60,6 +60,9 @@ public class EspacioFiltroService {
     //@esteban moreno
     //pisos, opcionalmente filtrados por bloque; 404 si el bloque no existe
     //o si no hay pisos
+    //@esteban moreno
+    //@Transactional abre la sesion durante el mapeo para evitar
+    //LazyInitializationException; luego se cambiara por @EntityGraph en el repo
     @Transactional(readOnly = true)
     public List<PisoResponse> listarPisos(Integer bloqueId) {
         List<Piso> pisos;
