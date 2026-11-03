@@ -14,6 +14,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -81,6 +83,35 @@ class ReservaServiceTest {
         assertThat(response.getDescripcionEvento()).isEqualTo("Clase de prueba");
 
         verify(reservaRepository).saveAndFlush(any(Reserva.class));
+    }
+
+    @ParameterizedTest(name = "{0}-{1}")
+    @CsvSource({
+            "12:15, 13:15",
+            "12:15, 12:30",
+            "12:01, 13:00",
+            "13:01, 14:01"
+    })
+    void crear_rangosConMinutos_guarda(String inicio, String fin) {
+        LocalDate fecha = LocalDate.now().plusDays(2);
+        Usuario usuario = usuario(1);
+        Espacio espacio = espacio(10, "DISPONIBLE");
+
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
+        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(false);
+        when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(false);
+        when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(invocation -> {
+            Reserva reserva = invocation.getArgument(0);
+            reserva.setId(5);
+            return reserva;
+        });
+
+        ReservaResponse response = reservaService.crear(request(fecha, inicio, fin), CORREO);
+
+        assertThat(response.getEstado()).isEqualTo("CONFIRMADA");
+        assertThat(response.getHoraInicio()).isEqualTo(LocalTime.parse(inicio));
+        assertThat(response.getHoraFin()).isEqualTo(LocalTime.parse(fin));
     }
 
     @Test
