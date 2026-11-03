@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -25,13 +28,21 @@ import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.Piso;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TipoEspacio;
+import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.EspacioRepository;
+import com.valley.ubicate.repository.ReservaRepository;
 
 @ExtendWith(MockitoExtension.class)
 class EspacioServiceTest {
 
     @Mock
     private EspacioRepository espacioRepository;
+
+    @Mock
+    private ReservaRepository reservaRepository;
+
+    @Mock
+    private AsignacionEspacioRepository asignacionEspacioRepository;
 
     @Mock
     private SedeService sedeService;
@@ -41,12 +52,15 @@ class EspacioServiceTest {
 
     private final Pageable pageable = PageRequest.of(0, 20);
 
+    private final LocalDateTime inicio = LocalDateTime.of(2026, 11, 2, 15, 0);
+    private final LocalDateTime fin = LocalDateTime.of(2026, 11, 2, 16, 0);
+
     @Test
     void listar_sedeVacia_lanza404() {
         when(sedeService.resolverSedeId(null)).thenReturn(1);
         when(espacioRepository.existsBySedeId(1)).thenReturn(false);
 
-        assertThatThrownBy(() -> espacioService.listar(null, null, null, null, pageable))
+        assertThatThrownBy(() -> espacioService.listar(null, null, null, null, null, null, null, pageable))
                 .isInstanceOf(RecursoNoEncontradoException.class);
     }
 
@@ -55,9 +69,10 @@ class EspacioServiceTest {
         when(sedeService.resolverSedeId(1)).thenReturn(1);
         when(espacioRepository.existsBySedeId(1)).thenReturn(true);
         Page<Espacio> empty = new PageImpl<>(List.of(), pageable, 0);
-        when(espacioRepository.filtrarEspacios(1, 2, null, null, pageable)).thenReturn(empty);
+        when(espacioRepository.filtrarEspacios(1, 2, null, null, null, pageable)).thenReturn(empty);
 
-        PageResponse<EspacioResponse> result = espacioService.listar(1, 2, null, null, pageable);
+        PageResponse<EspacioResponse> result =
+                espacioService.listar(1, 2, null, null, null, null, null, pageable);
 
         assertThat(result.getContent()).isEmpty();
         assertThat(result.getTotalElements()).isZero();
@@ -68,11 +83,11 @@ class EspacioServiceTest {
         when(sedeService.resolverSedeId(1)).thenReturn(1);
         when(espacioRepository.existsBySedeId(1)).thenReturn(true);
         Page<Espacio> empty = new PageImpl<>(List.of(), pageable, 0);
-        when(espacioRepository.filtrarEspacios(1, 2, 3, 4, pageable)).thenReturn(empty);
+        when(espacioRepository.filtrarEspacios(1, 2, 3, 4, "salon", pageable)).thenReturn(empty);
 
-        espacioService.listar(1, 2, 3, 4, pageable);
+        espacioService.listar(1, 2, 3, 4, "salon", null, null, pageable);
 
-        verify(espacioRepository).filtrarEspacios(1, 2, 3, 4, pageable);
+        verify(espacioRepository).filtrarEspacios(1, 2, 3, 4, "salon", pageable);
     }
 
     @Test
@@ -81,9 +96,9 @@ class EspacioServiceTest {
         when(espacioRepository.existsBySedeId(1)).thenReturn(true);
         Espacio espacio = espacioDePrueba();
         Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
-        when(espacioRepository.filtrarEspacios(1, null, null, null, pageable)).thenReturn(page);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
 
-        EspacioResponse dto = espacioService.listar(null, null, null, null, pageable)
+        EspacioResponse dto = espacioService.listar(null, null, null, null, null, null, null, pageable)
                 .getContent().get(0);
 
         assertThat(dto.getCodigo()).isEqualTo("SAL-101");
@@ -99,15 +114,81 @@ class EspacioServiceTest {
         Espacio espacio = espacioDePrueba();
         espacio.setPiso(null);
         Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
-        when(espacioRepository.filtrarEspacios(1, null, null, null, pageable)).thenReturn(page);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
 
-        EspacioResponse dto = espacioService.listar(null, null, null, null, pageable)
+        EspacioResponse dto = espacioService.listar(null, null, null, null, null, null, null, pageable)
                 .getContent().get(0);
 
         assertThat(dto.getPisoId()).isNull();
         assertThat(dto.getPisoNumero()).isNull();
         assertThat(dto.getBloqueId()).isNull();
         assertThat(dto.getBloqueNombre()).isNull();
+    }
+
+    @Test
+    void listar_conRango_espacioOcupadoPorReserva_marcaNoDisponible() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio espacio = espacioDePrueba();
+        Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+        when(reservaRepository.findEspaciosOcupadosPorReserva(List.of(10), inicio, fin))
+                .thenReturn(List.of(10));
+
+        EspacioResponse dto = espacioService
+                .listar(null, null, null, null, null, inicio, fin, pageable)
+                .getContent().get(0);
+
+        assertThat(dto.getDisponible()).isFalse();
+    }
+
+    @Test
+    void listar_conRango_espacioOcupadoPorAsignacion_marcaNoDisponible() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio espacio = espacioDePrueba();
+        Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+        LocalDate fecha = inicio.toLocalDate();
+        when(asignacionEspacioRepository.findEspaciosOcupadosPorAsignacion(
+                List.of(10), fecha, 1, LocalTime.of(15, 0), LocalTime.of(16, 0)))
+                .thenReturn(List.of(10));
+
+        EspacioResponse dto = espacioService
+                .listar(null, null, null, null, null, inicio, fin, pageable)
+                .getContent().get(0);
+
+        assertThat(dto.getDisponible()).isFalse();
+    }
+
+    @Test
+    void listar_conRango_sinOcupaciones_marcaDisponible() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio espacio = espacioDePrueba();
+        Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+
+        EspacioResponse dto = espacioService
+                .listar(null, null, null, null, null, inicio, fin, pageable)
+                .getContent().get(0);
+
+        assertThat(dto.getDisponible()).isTrue();
+    }
+
+    @Test
+    void listar_sinRango_dejaDisponibleNull() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio espacio = espacioDePrueba();
+        Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+
+        EspacioResponse dto = espacioService
+                .listar(null, null, null, null, null, null, null, pageable)
+                .getContent().get(0);
+
+        assertThat(dto.getDisponible()).isNull();
     }
 
     private Espacio espacioDePrueba() {

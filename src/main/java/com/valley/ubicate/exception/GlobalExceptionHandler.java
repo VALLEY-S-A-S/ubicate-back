@@ -56,4 +56,13 @@ public class GlobalExceptionHandler {
                 .body(Map.of("message", message));
     }
 
+    //@esteban moreno
+    //errores de validacion de parametros (p.ej. rango inicio/fin invalido),
+    //devuelve 400 con el mismo formato {message} para el cliente movil
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Map.of("message", e.getMessage()));
+    }
+
 }
