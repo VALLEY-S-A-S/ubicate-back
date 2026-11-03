@@ -3,8 +3,10 @@ package com.valley.ubicate.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
@@ -43,6 +45,15 @@ public class ReservaService {
 
         Espacio espacio = espacioRepository.findById(request.getEspacioId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Espacio no encontrado"));
+
+        // @juan david - un usuario solo puede reservar espacios de su propia sede
+        if (espacio.getSede() == null
+                || solicitante.getSede() == null
+                || !espacio.getSede().getId().equals(solicitante.getSede().getId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No puedes reservar espacios de otra sede");
+        }
 
         if (!"DISPONIBLE".equalsIgnoreCase(espacio.getEstado())) {
             throw new SolicitudReservaInvalidaException("espacioId",
