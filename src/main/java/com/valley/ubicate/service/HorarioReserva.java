@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 
@@ -40,12 +41,17 @@ final class HorarioReserva {
     }
 
     static void validarFechaFutura(LocalDate fecha, LocalTime horaInicio) {
+        validarFechaFutura(fecha, horaInicio, LocalDateTime.now());
+    }
+
+    static void validarFechaFutura(LocalDate fecha, LocalTime horaInicio, LocalDateTime ahora) {
         if (fecha == null || horaInicio == null) {
             throw new SolicitudReservaInvalidaException("fecha",
                     "La fecha y la hora de inicio son obligatorias");
         }
 
-        if (LocalDateTime.of(fecha, horaInicio).isBefore(LocalDateTime.now())) {
+        LocalDateTime minimoInicio = ahora.plusMinutes(1).truncatedTo(ChronoUnit.MINUTES);
+        if (LocalDateTime.of(fecha, horaInicio).isBefore(minimoInicio)) {
             throw new SolicitudReservaInvalidaException("fecha",
                     "No se pueden realizar reservas con fechas u horarios anteriores a la fecha actual");
         }
