@@ -21,7 +21,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/reservas")
-// @juan david - expone la creacion, consulta y cancelacion de reservas.
+// @juan david - expone la creacion, consulta, cancelacion y liberacion de reservas.
 public class ReservaController {
 
     private final ReservaService reservaService;
@@ -49,5 +49,12 @@ public class ReservaController {
     public ResponseEntity<ReservaResponse> cancelar(@PathVariable Integer id,
             Authentication authentication) {
         return ResponseEntity.ok(reservaService.cancelar(id, authentication.getName()));
+    }
+
+    // @juan david - libera una reserva en curso del usuario autenticado.
+    @PatchMapping("/{id}/liberar")
+    public ResponseEntity<ReservaResponse> liberar(@PathVariable Integer id,
+            Authentication authentication) {
+        return ResponseEntity.ok(reservaService.liberar(id, authentication.getName()));
     }
 }

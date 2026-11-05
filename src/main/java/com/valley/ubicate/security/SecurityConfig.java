@@ -102,6 +102,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/tipos-espacio", "/api/tipos-espacio/**").permitAll()
                         .requestMatchers("/api/bloques", "/api/bloques/**").hasAnyRole("ADMIN", "ADMINISTRADOR")
                         .requestMatchers("/api/pisos", "/api/pisos/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/periodos-academicos", "/api/periodos-academicos/**").permitAll()
                         // @juan david - las reservas solo pueden ser creadas, consultadas o canceladas por usuarios institucionales con rol permitido
                         .requestMatchers("/api/reservas", "/api/reservas/**")
                         .hasAnyRole("ADMIN", "ESTUDIANTE", "DOCENTE")

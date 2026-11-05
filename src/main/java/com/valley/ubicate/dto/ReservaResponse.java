@@ -31,5 +31,7 @@ public class ReservaResponse {
     private String estado;
     private LocalDateTime creadaEn;
     private LocalDateTime canceladaEn;
+    // @juan david - fecha en que se libero la reserva, null si sigue activa o fue cancelada.
+    private LocalDateTime liberadaEn;
 
 }

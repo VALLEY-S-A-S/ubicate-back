@@ -19,26 +19,30 @@ import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
 @Service
-// @juan david - reglas de negocio para crear, consultar y cancelar reservas.
+// @juan david - reglas de negocio para crear, consultar, cancelar y liberar reservas.
 public class ReservaService {
 
     private final ReservaRepository reservaRepository;
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
+    private final PeriodoAcademicoService periodoAcademicoService;
 
     public ReservaService(ReservaRepository reservaRepository,
             EspacioRepository espacioRepository,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            PeriodoAcademicoService periodoAcademicoService) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
+        this.periodoAcademicoService = periodoAcademicoService;
     }
 
     @Transactional
-    // @juan david - valida la solicitud y registra una reserva confirmada.
+    // @juan david - valida periodo, solicitud y registra una reserva confirmada.
     public ReservaResponse crear(ReservaRequest request, String correoUsuario) {
         HorarioReserva.validarFranja(request.getHoraInicio(), request.getHoraFin());
         HorarioReserva.validarFechaFutura(request.getFecha(), request.getHoraInicio());
+        periodoAcademicoService.validarFechaEnPeriodoActual(request.getFecha());
 
         Usuario solicitante = usuarioRepository.findByCorreoInstitucional(correoUsuario)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
@@ -108,6 +112,10 @@ public class ReservaService {
             throw new ReservaConflictoException("estado", "La reserva ya fue cancelada");
         }
 
+        if ("LIBERADA".equalsIgnoreCase(reserva.getEstado())) {
+            throw new ReservaConflictoException("estado", "La reserva ya fue liberada");
+        }
+
         if (!reserva.getInicio().isAfter(LocalDateTime.now())) {
             throw new SolicitudReservaInvalidaException("id",
                     "Solo se pueden cancelar reservas futuras");
@@ -115,6 +123,44 @@ public class ReservaService {
 
         reserva.setEstado("CANCELADA");
         reserva.setCanceladaEn(LocalDateTime.now());
+
+        return toDto(reservaRepository.saveAndFlush(reserva));
+    }
+
+    // @juan david - libera una reserva en curso y deja disponible el resto del horario.
+    @Transactional
+    public ReservaResponse liberar(Integer id, String correoUsuario) {
+        Usuario solicitante = usuarioRepository.findByCorreoInstitucional(correoUsuario)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado"));
+
+        Reserva reserva = reservaRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Reserva no encontrada"));
+
+        if (reserva.getSolicitante() == null
+                || !reserva.getSolicitante().getId().equals(solicitante.getId())) {
+            throw new RecursoNoEncontradoException("Reserva no encontrada");
+        }
+
+        if ("CANCELADA".equalsIgnoreCase(reserva.getEstado())) {
+            throw new ReservaConflictoException("estado", "La reserva ya fue cancelada");
+        }
+
+        if ("LIBERADA".equalsIgnoreCase(reserva.getEstado())) {
+            throw new ReservaConflictoException("estado", "La reserva ya fue liberada");
+        }
+
+        LocalDateTime ahora = LocalDateTime.now();
+        if (ahora.isBefore(reserva.getInicio())) {
+            throw new SolicitudReservaInvalidaException("id",
+                    "Solo se pueden liberar reservas en curso; para reservas futuras usa cancelar");
+        }
+
+        if (!ahora.isBefore(reserva.getFin())) {
+            throw new SolicitudReservaInvalidaException("id", "La reserva ya finalizó");
+        }
+
+        reserva.setEstado("LIBERADA");
+        reserva.setLiberadaEn(ahora);
 
         return toDto(reservaRepository.saveAndFlush(reserva));
     }
@@ -142,7 +188,8 @@ public class ReservaService {
                 .descripcionEvento(reserva.getDescripcionEvento())
                 .estado(reserva.getEstado())
                 .creadaEn(reserva.getCreadaEn())
-                .canceladaEn(reserva.getCanceladaEn());
+                .canceladaEn(reserva.getCanceladaEn())
+                .liberadaEn(reserva.getLiberadaEn());
 
         if (espacio.getPiso() != null) {
             builder.pisoNumero(espacio.getPiso().getNumero())

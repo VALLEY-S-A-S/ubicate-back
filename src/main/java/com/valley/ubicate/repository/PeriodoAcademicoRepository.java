@@ -1,7 +1,22 @@
 package com.valley.ubicate.repository;
 
-import com.valley.ubicate.model.PeriodoAcademico;
+import java.time.LocalDate;
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.valley.ubicate.model.PeriodoAcademico;
 
 public interface PeriodoAcademicoRepository extends JpaRepository<PeriodoAcademico, Integer> {
+
+    // @juan david - devuelve los periodos academicos vigentes para una fecha.
+    @Query("""
+            SELECT p FROM PeriodoAcademico p
+            WHERE p.fechaInicio <= :fecha
+              AND p.fechaFin >= :fecha
+            ORDER BY p.fechaInicio DESC
+            """)
+    List<PeriodoAcademico> findVigentes(@Param("fecha") LocalDate fecha);
 }

@@ -18,10 +18,9 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
     @Query("""
             SELECT DISTINCT r.espacio.id FROM Reserva r
             WHERE r.espacio.id IN :ids
-              AND r.estado <> 'cancelada'
               AND r.canceladaEn IS NULL
               AND r.inicio < :fin
-              AND r.fin > :inicio
+              AND COALESCE(r.liberadaEn, r.fin) > :inicio
             """)
     List<Integer> findEspaciosOcupadosPorReserva(
             @Param("ids") List<Integer> ids,
@@ -33,7 +32,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
             WHERE r.espacio.id = :espacioId
               AND r.canceladaEn IS NULL
               AND r.inicio < :fin
-              AND r.fin > :inicio
+              AND COALESCE(r.liberadaEn, r.fin) > :inicio
             """)
     boolean existeCruceEspacio(
             @Param("espacioId") Integer espacioId,
@@ -45,7 +44,7 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
             WHERE r.solicitante.id = :solicitanteId
               AND r.canceladaEn IS NULL
               AND r.inicio < :fin
-              AND r.fin > :inicio
+              AND COALESCE(r.liberadaEn, r.fin) > :inicio
             """)
     boolean existeCruceSolicitante(
             @Param("solicitanteId") Integer solicitanteId,
