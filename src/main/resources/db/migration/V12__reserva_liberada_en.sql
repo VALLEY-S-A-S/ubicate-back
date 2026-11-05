@@ -1,0 +1,2 @@
+ALTER TABLE reserva
+    ADD COLUMN IF NOT EXISTS liberada_en TIMESTAMP;

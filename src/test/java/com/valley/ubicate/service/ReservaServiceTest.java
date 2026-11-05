@@ -3,6 +3,7 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -50,6 +51,9 @@ class ReservaServiceTest {
 
     @Mock
     private UsuarioRepository usuarioRepository;
+
+    @Mock
+    private PeriodoAcademicoService periodoAcademicoService;
 
     @InjectMocks
     private ReservaService reservaService;
@@ -142,6 +146,17 @@ class ReservaServiceTest {
     }
 
     @Test
+    void crear_fueraDelPeriodoAcademico_lanza400() {
+        doThrow(new SolicitudReservaInvalidaException("fecha", "periodo académico"))
+                .when(periodoAcademicoService).validarFechaEnPeriodoActual(any());
+
+        assertThatThrownBy(() -> reservaService
+                .crear(request(LocalDate.now().plusDays(2), "08:00", "09:00"), CORREO))
+                .isInstanceOf(SolicitudReservaInvalidaException.class)
+                .hasMessageContaining("periodo académico");
+    }
+
+    @Test
     void crear_espacioDeshabilitado_lanza400() {
         Usuario usuario = usuario(1);
         Espacio espacio = espacio(10, "DESHABILITADO");
@@ -231,6 +246,53 @@ class ReservaServiceTest {
         assertThatThrownBy(() -> reservaService.cancelar(7, CORREO))
                 .isInstanceOf(RecursoNoEncontradoException.class)
                 .hasMessageContaining("Reserva no encontrada");
+    }
+
+    @Test
+    void liberar_reservaEnCurso_actualizaEstado() {
+        Usuario usuario = usuario(1);
+        Reserva reserva = reserva(7, usuario, espacio(10, "DISPONIBLE"),
+                LocalDateTime.now().minusMinutes(10));
+
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(reservaRepository.findById(7)).thenReturn(Optional.of(reserva));
+        when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ReservaResponse response = reservaService.liberar(7, CORREO);
+
+        assertThat(response.getEstado()).isEqualTo("LIBERADA");
+        assertThat(response.getLiberadaEn()).isNotNull();
+        assertThat(reserva.getEstado()).isEqualTo("LIBERADA");
+        assertThat(reserva.getLiberadaEn()).isNotNull();
+    }
+
+    @Test
+    void liberar_reservaFutura_lanza400() {
+        Usuario usuario = usuario(1);
+        Reserva reserva = reserva(7, usuario, espacio(10, "DISPONIBLE"),
+                LocalDateTime.now().plusHours(1));
+
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(reservaRepository.findById(7)).thenReturn(Optional.of(reserva));
+
+        assertThatThrownBy(() -> reservaService.liberar(7, CORREO))
+                .isInstanceOf(SolicitudReservaInvalidaException.class)
+                .hasMessageContaining("reservas en curso");
+    }
+
+    @Test
+    void liberar_reservaPasada_lanza400() {
+        Usuario usuario = usuario(1);
+        Reserva reserva = reserva(7, usuario, espacio(10, "DISPONIBLE"),
+                LocalDateTime.now().minusHours(2));
+        reserva.setFin(LocalDateTime.now().minusHours(1));
+
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(reservaRepository.findById(7)).thenReturn(Optional.of(reserva));
+
+        assertThatThrownBy(() -> reservaService.liberar(7, CORREO))
+                .isInstanceOf(SolicitudReservaInvalidaException.class)
+                .hasMessageContaining("finalizó");
     }
 
     @Test

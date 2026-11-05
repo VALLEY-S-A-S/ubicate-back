@@ -130,6 +130,12 @@ class ReservaControllerSecurityTest {
     }
 
     @Test
+    void liberar_sinToken_retorna401() throws Exception {
+        mockMvc.perform(patch("/api/reservas/7/liberar"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @WithMockUser(username = CORREO, roles = "ESTUDIANTE")
     void listarMisReservas_retorna200() throws Exception {
         when(reservaService.listarMisReservas(CORREO))
@@ -151,6 +157,18 @@ class ReservaControllerSecurityTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.estado").value("CANCELADA"));
+    }
+
+    @Test
+    @WithMockUser(username = CORREO, roles = "ESTUDIANTE")
+    void liberar_retorna200() throws Exception {
+        when(reservaService.liberar(7, CORREO))
+                .thenReturn(ReservaResponse.builder().id(7).estado("LIBERADA").build());
+
+        mockMvc.perform(patch("/api/reservas/7/liberar"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.estado").value("LIBERADA"));
     }
 
     private String bodyReserva() {
