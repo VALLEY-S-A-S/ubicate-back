@@ -93,6 +93,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.GET, "/api/auth/bootstrap-status").permitAll()
                         .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/verify", "/api/auth/resend-verification", "/api/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/espacios", "/api/espacios/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/espacios").hasAnyRole("ADMIN", "ADMINISTRADOR")

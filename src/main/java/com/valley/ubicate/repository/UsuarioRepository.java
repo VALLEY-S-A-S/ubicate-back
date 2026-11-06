@@ -9,6 +9,7 @@ import java.util.Optional;
 
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
+    boolean existsBy();
     //@esteban moreno roa
     //metodo para encontrar el usuario por el correo institucional, se usa
     //entitygraph para traer el rol de forma eager y evitar la carga perezosa

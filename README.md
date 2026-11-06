@@ -140,3 +140,67 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw \
   "-DargLine=-javaagent:$HOME/.m2/repository/net/bytebuddy/byte-buddy-agent/1.14.19/byte-buddy-agent-1.14.19.jar" \
   test
 ```
+
+## B2: configuración inicial única
+
+B2 utiliza V13 y no necesita otra migración. `GET /api/auth/bootstrap-status`
+responde `{ "requiresSetup": true|false }` sin autenticación y con `Cache-Control:
+no-store`. Solo indica que la instalación necesita su primer administrador; no
+expone datos personales ni la disponibilidad de la clave.
+
+`POST /api/auth/register` conserva `{ nombre, correoInstitucional, contrasenia }`
+y exige `X-Bootstrap-Key`. El servidor crea exclusivamente un `ADMIN` en estado
+`VERIFICADO`, con la sede `ubicate.sede-default` (Palmira), contraseña BCrypt,
+notificaciones activas y versión de token cero. No envía correo ni devuelve JWT;
+se inicia sesión después mediante `/api/auth/login`.
+
+Para una instalación nueva, generar una clave y configurar `BOOTSTRAP_KEY` solo
+en el entorno privado del backend antes de arrancar:
+
+```bash
+openssl rand -hex 32
+```
+
+No compartir la clave ni incorporarla al frontend. `.env.example` deja el valor
+vacío. Una instalación existente puede arrancar sin esta variable: si ya está
+cerrada, el registro devuelve `409` incluso sin clave. Se puede retirar la clave
+una vez completada la configuración, sin reabrir el registro.
+
+| HTTP | Código | Condición |
+|------|--------|-----------|
+| 201 | mensaje de confirmación | Administrador creado; iniciar sesión normalmente. |
+| 400 | validación habitual | JSON/campos inválidos, correo ajeno a la institución o contraseña débil. |
+| 403 | `BOOTSTRAP_INVALID_KEY` | Clave recibida ausente o incorrecta. |
+| 409 | `BOOTSTRAP_CLOSED` | Configuración completada o usuarios existentes. |
+| 503 | `BOOTSTRAP_NOT_CONFIGURED` | Falta el marcador, la clave del servidor, el rol o la sede. |
+
+Los errores de B2 devuelven `{ code, message }`. La validación HTTP del cuerpo
+ocurre antes de entrar al servicio. Para cuerpos válidos, el cierre tiene
+prioridad sobre la clave. La primera lectura del registro obtiene un bloqueo
+pesimista; la cuenta y el cierre por trigger participan en una sola transacción.
+Eliminar cuentas, reiniciar el backend o cambiar la clave no reabre el registro.
+La API antigua de registro libre fue eliminada. Las interfaces actuales aún
+pueden mostrar el enlace de registro hasta sus respectivas etapas de adaptación.
+
+### Pruebas B2
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw test
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Ppostgres-it verify
+python -m unittest discover -s tools/tests -v
+```
+
+El perfil `postgres-it` añade el driver PostgreSQL de Testcontainers y ejecuta
+`BootstrapIT` mediante Failsafe. Requiere Docker accesible, red para obtener las
+imágenes/dependencias y JDK 21. Se usa una base desechable, nunca `ubicate_db`, con
+clave y JWT exclusivos de pruebas; la configuración `.env` se deshabilita en el
+contexto de integración. Cada escenario reinicia el contexto y su contenedor.
+Cubre registro/login, eliminación sin reapertura, dos correos concurrentes con
+resultado 201/409 y rollback después del trigger. No sustituir estas pruebas por
+mocks ni declarar verificada la concurrencia si el perfil no puede ejecutarse.
+CI ejecuta `./mvnw -Ppostgres-it verify`.
+
+En la base existente, comprobar estado `requiresSetup: false`, respuesta 409 de
+registro con cuerpo válido y continuidad del login de las cuentas existentes.
+No restablecer el marcador ni eliminar usuarios reales para probar el primer
+registro.

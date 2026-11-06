@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -53,10 +54,17 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
     }
 
+    @GetMapping("/bootstrap-status")
+    public ResponseEntity<Map<String, Boolean>> bootstrapStatus() {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(Map.of("requiresSetup", authService.requiresSetup()));
+    }
+
     @PostMapping("/register")
-    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
-        authService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Registro exitoso. Revisa tu correo para verificar tu cuenta."));
+    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request,
+            @RequestHeader(value = "X-Bootstrap-Key", required = false) String bootstrapKey) {
+        authService.register(request, bootstrapKey);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Administrador creado correctamente. Ya puedes iniciar sesión."));
     }
 
     @GetMapping("/verify")

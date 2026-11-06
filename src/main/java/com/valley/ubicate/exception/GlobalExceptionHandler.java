@@ -19,6 +19,11 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 //respuestas http para que los controladores no tengan que hacerlo
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(BootstrapException.class)
+    public ResponseEntity<Map<String, String>> handleBootstrap(BootstrapException e) {
+        return ResponseEntity.status(e.getStatus()).body(Map.of("code", e.getCode(), "message", e.getMessage()));
+    }
+
 
     //@esteban moreno
     //credenciales incorrectas o cuenta deshabilitada, devuelve 401 con un

@@ -7,7 +7,6 @@ import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Optional;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
@@ -16,7 +15,6 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.valley.ubicate.dto.AuthResponse;
 import com.valley.ubicate.dto.LoginRequest;
@@ -25,13 +23,9 @@ import com.valley.ubicate.exception.CuentaNoVerificadaException;
 import com.valley.ubicate.exception.InvalidCredentialsException;
 import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.PropositoToken;
-import com.valley.ubicate.model.Rol;
-import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TokenVerificacion;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.MatriculaRepository;
-import com.valley.ubicate.repository.RolRepository;
-import com.valley.ubicate.repository.SedeRepository;
 import com.valley.ubicate.repository.TokenVerificacionRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
@@ -50,8 +44,7 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final JwtService jwtService;
     private final CorreoInstitucionalValidator correoInstitucionalValidator;
-    private final RolRepository rolRepository;
-    private final SedeRepository sedeRepository;
+    private final BootstrapService bootstrapService;
     private final PasswordEncoder passwordEncoder;
     private final TokenVerificacionRepository tokenVerificacionRepository;
     private final MatriculaRepository matriculaRepository;
@@ -67,8 +60,7 @@ public class AuthService {
                        UsuarioRepository usuarioRepository,
                        JwtService jwtService,
                        CorreoInstitucionalValidator correoInstitucionalValidator,
-                       RolRepository rolRepository,
-                       SedeRepository sedeRepository,
+                       BootstrapService bootstrapService,
                        PasswordEncoder passwordEncoder,
                        TokenVerificacionRepository tokenVerificacionRepository,
                        MatriculaRepository matriculaRepository,
@@ -77,8 +69,7 @@ public class AuthService {
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
         this.correoInstitucionalValidator = correoInstitucionalValidator;
-        this.rolRepository = rolRepository;
-        this.sedeRepository = sedeRepository;
+        this.bootstrapService = bootstrapService;
         this.passwordEncoder = passwordEncoder;
         this.tokenVerificacionRepository = tokenVerificacionRepository;
         this.matriculaRepository = matriculaRepository;
@@ -195,58 +186,12 @@ public class AuthService {
         log.info("Sesión cerrada para usuario: {}", correoInstitucional);
     }
 
-    @Transactional
-    public void register(RegisterRequest request) {
-        String correo = request.getCorreoInstitucional() != null ? request.getCorreoInstitucional().trim().toLowerCase() : null;
-        correoInstitucionalValidator.validar(correo);
+    public void register(RegisterRequest request, String bootstrapKey) {
+        bootstrapService.register(request, bootstrapKey);
+    }
 
-        if (usuarioRepository.findByCorreoInstitucional(correo).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Correo ya registrado");
-        }
-
-        String contrasenia = request.getContrasenia() != null ? request.getContrasenia() : "";
-        StringBuilder faltantes = new StringBuilder();
-        if (contrasenia.length() < 8) {
-            faltantes.append("mínimo 8 caracteres");
-        }
-        boolean tieneMayuscula = contrasenia.chars().anyMatch(Character::isUpperCase);
-        boolean tieneNumero = contrasenia.chars().anyMatch(Character::isDigit);
-        if (!tieneMayuscula) {
-            if (faltantes.length() > 0) {
-                faltantes.append(", ");
-            }
-            faltantes.append("mayúscula");
-        }
-        if (!tieneNumero) {
-            if (faltantes.length() > 0) {
-                faltantes.append(", ");
-            }
-            faltantes.append("número");
-        }
-        if (faltantes.length() > 0) {
-            throw new IllegalArgumentException("La contraseña debe tener: " + faltantes.toString());
-        }
-
-        Rol rol = rolRepository.findByNombre("ESTUDIANTE")
-                .orElseThrow(() -> new IllegalStateException("Rol no encontrado"));
-        Sede sede = sedeRepository.findByNombre("Cali")
-                .orElseThrow(() -> new IllegalStateException("Sede no encontrada"));
-
-        Usuario usuario = Usuario.builder()
-                .nombre(request.getNombre())
-                .correoInstitucional(correo)
-                .contraseniaHash(passwordEncoder.encode(contrasenia))
-                .rol(rol)
-                .sede(sede)
-                .estadoUsuario(EstadoUsuario.CREADO)
-                .tokenVersion(0)
-                .notificacionesActivas(true)
-                .build();
-        usuario.setTokenVersion(0);
-        usuario.setNotificacionesActivas(true);
-        usuario = usuarioRepository.save(usuario);
-
-        enviarTokenVerificacion(usuario);
+    public boolean requiresSetup() {
+        return bootstrapService.requiresSetup();
     }
 
     @Transactional
