@@ -190,7 +190,9 @@ JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Ppostgres-it verify
 python -m unittest discover -s tools/tests -v
 ```
 
-El perfil `postgres-it` añade el driver PostgreSQL de Testcontainers y ejecuta
+El perfil `postgres-it` fija Testcontainers 1.21.4 para soportar Docker 29
+(la versión 1.19.8 heredada de Spring Boot usa una API demasiado antigua).
+Añade el driver PostgreSQL de Testcontainers y ejecuta
 `BootstrapIT` mediante Failsafe. Requiere Docker accesible, red para obtener las
 imágenes/dependencias y JDK 21. Se usa una base desechable, nunca `ubicate_db`, con
 clave y JWT exclusivos de pruebas; la configuración `.env` se deshabilita en el
