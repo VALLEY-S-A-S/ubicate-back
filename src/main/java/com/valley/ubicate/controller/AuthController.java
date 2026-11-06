@@ -49,8 +49,8 @@ public class AuthController {
     //endpoint de logout, recibe el correo institucional y cierra la sesión
     //incrementando el tokenVersion, invalidando tokens JWT anteriores
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody LogoutRequest request) {
-        authService.logout(request.getCorreoInstitucional());
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody LogoutRequest request, java.security.Principal principal) {
+        authService.logout(principal.getName(), request.getCorreoInstitucional());
         return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
     }
 
@@ -65,6 +65,11 @@ public class AuthController {
             @RequestHeader(value = "X-Bootstrap-Key", required = false) String bootstrapKey) {
         authService.register(request, bootstrapKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Administrador creado correctamente. Ya puedes iniciar sesión."));
+    }
+
+    @PostMapping("/activate")
+    public ResponseEntity<Map<String,String>> activate(@Valid @RequestBody com.valley.ubicate.dto.ActivateRequest request) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(authService.activate(request));
     }
 
     @GetMapping("/verify")

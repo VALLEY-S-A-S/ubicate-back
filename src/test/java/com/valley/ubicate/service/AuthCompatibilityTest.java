@@ -30,6 +30,9 @@ class AuthCompatibilityTest {
     @Mock UsuarioRepository usuarios;
     @Mock TokenVerificacionRepository tokens;
     @Mock CorreoInstitucionalValidator correoValidator;
+    @Mock com.valley.ubicate.repository.EnvioCorreoRepository mails;
+    @Mock com.valley.ubicate.repository.ImportacionUsuarioFilaRepository filas;
+    private AccountService accounts;
     @InjectMocks AuthService auth;
 
     private Usuario usuario;
@@ -39,20 +42,24 @@ class AuthCompatibilityTest {
     @BeforeEach
     void preparar() throws Exception {
         hash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest("enlace-anterior".getBytes(StandardCharsets.UTF_8)));
-        usuario = Usuario.builder().estadoUsuario(EstadoUsuario.CREADO)
-                .correoInstitucional("Test@correounivalle.edu.co")
+                .digest("ab".repeat(32).getBytes(StandardCharsets.UTF_8)));
+        usuario = Usuario.builder().id(1).tokenVersion(0).estadoUsuario(EstadoUsuario.CREADO)
+                .correoInstitucional("test@correounivalle.edu.co")
                 .rol(Rol.builder().nombre("ESTUDIANTE").build())
                 .contraseniaHash("hash-existente").build();
+        accounts = new AccountService(usuarios,tokens,mails,filas,new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(),correoValidator,java.time.Clock.systemDefaultZone(),"http://localhost:5173");
+        lenient().when(tokens.findPropietario(hash)).thenReturn(Optional.of(1));
+        lenient().when(usuarios.findParaActualizar(1)).thenReturn(Optional.of(usuario));
         token = TokenVerificacion.builder().usuario(usuario).tokenHash(hash)
                 .expiraEn(LocalDateTime.now().plusHours(1)).build();
     }
 
     @Test
     void enlaceAnterior_verificaCuentaConservandoSuContrasenia() {
+        when(tokens.findByUsuarioIdAndUsadoEnIsNull(1)).thenReturn(java.util.List.of(token));
         when(tokens.findByTokenHash(hash)).thenReturn(Optional.of(token));
 
-        assertThat(auth.verify("enlace-anterior")).isEqualTo("OK");
+        assertThat(accounts.verify("ab".repeat(32))).isEqualTo("OK");
         assertThat(usuario.getEstadoUsuario()).isEqualTo(EstadoUsuario.VERIFICADO);
         assertThat(usuario.getContraseniaHash()).isEqualTo("hash-existente");
         assertThat(token.getUsadoEn()).isNotNull();
@@ -84,7 +91,7 @@ class AuthCompatibilityTest {
     void enlaceVencido_noVerificaCuenta() {
         token.setExpiraEn(LocalDateTime.now().minusSeconds(1));
         when(tokens.findByTokenHash(hash)).thenReturn(Optional.of(token));
-        assertThat(auth.verify("enlace-anterior")).isEqualTo("EXPIRED");
+        assertThat(accounts.verify("ab".repeat(32))).isEqualTo("EXPIRED");
         verify(usuarios, never()).save(any());
         verify(tokens, never()).save(any());
     }
@@ -93,7 +100,7 @@ class AuthCompatibilityTest {
     void enlaceUsado_noVerificaCuenta() {
         token.setUsadoEn(LocalDateTime.now());
         when(tokens.findByTokenHash(hash)).thenReturn(Optional.of(token));
-        assertThat(auth.verify("enlace-anterior")).isEqualTo("USED");
+        assertThat(accounts.verify("ab".repeat(32))).isEqualTo("USED");
         verify(usuarios, never()).save(any());
     }
 
@@ -125,7 +132,7 @@ class AuthCompatibilityTest {
 
     private void assertRechazadoSinCambios() {
         when(tokens.findByTokenHash(hash)).thenReturn(Optional.of(token));
-        assertThat(auth.verify("enlace-anterior")).isEqualTo("INVALID");
+        assertThat(accounts.verify("ab".repeat(32))).isEqualTo("INVALID");
         assertThat(token.getUsadoEn()).isNull();
         verify(usuarios, never()).save(any());
         verify(tokens, never()).save(any());

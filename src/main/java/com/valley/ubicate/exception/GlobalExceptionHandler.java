@@ -19,6 +19,11 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 //respuestas http para que los controladores no tengan que hacerlo
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(PasswordValidationException.class)
+    public ResponseEntity<Map<String,Object>> handlePassword(PasswordValidationException e) {
+        return errorResponse(HttpStatus.BAD_REQUEST, Map.of("contrasenia", e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(BootstrapException.class)
     public ResponseEntity<Map<String, String>> handleBootstrap(BootstrapException e) {
         return ResponseEntity.status(e.getStatus()).body(Map.of("code", e.getCode(), "message", e.getMessage()));

@@ -206,3 +206,55 @@ En la base existente, comprobar estado `requiresSetup: false`, respuesta 409 de
 registro con cuerpo válido y continuidad del login de las cuentas existentes.
 No restablecer el marcador ni eliminar usuarios reales para probar el primer
 registro.
+
+## B3: activación y reenvío
+
+B3 continúa en `feature/auth-roles-importacion-back`, sobre V13, sin migraciones.
+`POST /api/auth/activate` es público y recibe `{ token, contrasenia }`. Solo acepta
+una cuenta `CREADO` que requiera definir contraseña y un token vigente de propósito
+`ACTIVACION_CUENTA`. Devuelve `{ message, rol }` con HTTP 200 y `Cache-Control:
+no-store`; no emite JWT. Después se usa el login normal.
+
+Contraseña inválida o campos ausentes devuelven 400; los errores de enlace usan
+400 con `{ code, message }`: `ACTIVATION_INVALID`, `ACTIVATION_EXPIRED` o
+`ACTIVATION_USED`. No se consume el enlace por una contraseña inválida. Se mantiene
+la política de B2: ocho caracteres, mayúscula y número, sin modificar la contraseña.
+La confirmación pertenece a la futura interfaz.
+
+Activar/verificar bloquea primero la cuenta, relee el token y actualiza contraseña,
+estado, versión JWT, consumo de enlaces y cancelación de tareas asíncronas en una
+transacción. El orden de bloqueo usuario → tokens → envíos también debe respetarse
+en B5. Los tokens consumidos se conservan; no se borran para reenviar. El reloj
+inyectable conserva la zona actual de la aplicación.
+
+El GET antiguo `/api/auth/verify?token=...` conserva su página HTML y HTTP 200.
+Solo admite `VERIFICACION_CORREO` en cuentas pendientes que ya tienen contraseña;
+no establece contraseña ni reactiva suspendidos.
+
+`POST /api/auth/resend-verification` mantiene correo y respuesta genérica 200.
+Aplica 30 segundos persistentes desde el último registro de correo de autenticación,
+serializa solicitudes por cuenta y evita tareas activas duplicadas. Un reenvío
+aceptado invalida los enlaces anteriores; durante la espera no cambia nada.
+
+- **Cuentas importadas:** encola `ACTIVACION` con `procesamiento_async=true`.
+  No genera token en claro ni envía SMTP. Las tareas esperan al trabajador B5.
+- **Cuentas antiguas:** prepara token y registro en transacción y realiza SMTP
+  después del commit. Registra resultado por separado; fallo SMTP no deshace la
+  preparación. Respuesta 200 no garantiza entrega. Los tiempos SMTP son cinco
+  segundos y no hay reintento automático de estos envíos hasta su adaptación en B5.
+
+`APP_FRONTEND_URL` define el origen de los futuros enlaces
+`/#/activar-cuenta?token=...`; `APP_BASE_URL` sigue siendo el origen del enlace
+antiguo. El servicio común emite 32 bytes aleatorios, conserva solo SHA-256 y
+establece vencimiento de 24 horas. La emisión de nuevos enlaces será usada por B5;
+la página de activación llegará en la etapa frontend.
+
+Logout mantiene `{ correoInstitucional }`, pero compara ese correo con el principal
+JWT. Una discrepancia devuelve 403 `LOGOUT_ACCOUNT_MISMATCH` sin cambiar versiones.
+El cierre propio incrementa la versión bajo bloqueo, invalidando los JWT anteriores.
+
+Para verificar, ejecutar las pruebas unitarias, `./mvnw -Ppostgres-it verify` con
+JDK 21 y Docker, y las pruebas SQL indicadas en B1. `AccountIT` usa PostgreSQL
+independiente y SMTP simulado: prueba activación/login, doble activación, reenvíos
+simultáneos, activación contra reenvío, rollback, JWT previos, cancelación y envío
+antiguo después de commit. No probar con cuentas reales ni reabrir la instalación.

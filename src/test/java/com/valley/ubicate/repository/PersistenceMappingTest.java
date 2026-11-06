@@ -31,6 +31,9 @@ class PersistenceMappingTest {
                 var repositories = new JpaRepositoryFactory(entityManager);
                 assertThat(repositories.getRepository(UsuarioRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(ConfiguracionInicialRepository.class)).isNotNull();
+                assertThat(repositories.getRepository(TokenVerificacionRepository.class)).isNotNull();
+                assertThat(repositories.getRepository(EnvioCorreoRepository.class)).isNotNull();
+                assertThat(repositories.getRepository(ImportacionUsuarioFilaRepository.class)).isNotNull();
             }
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);

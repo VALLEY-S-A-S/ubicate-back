@@ -65,10 +65,7 @@ public class BootstrapService {
             throw new IllegalArgumentException("Nombre y correo son obligatorios y deben tener máximo 150 caracteres.");
         correos.validar(correo);
         String password = request.getContrasenia();
-        if (password == null || password.length() < 8
-                || !password.chars().anyMatch(Character::isUpperCase)
-                || !password.chars().anyMatch(Character::isDigit))
-            throw new IllegalArgumentException("La contraseña debe tener mínimo 8 caracteres, una mayúscula y un número.");
+        PasswordPolicy.validar(password);
         var rol = roles.findByNombre("ADMIN").orElseThrow(this::noDisponible);
         var sedeAdmin = sedes.findByNombre(sede).orElseThrow(this::noDisponible);
         usuarios.saveAndFlush(Usuario.builder().nombre(nombre).correoInstitucional(correo)

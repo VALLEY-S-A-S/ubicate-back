@@ -54,4 +54,25 @@ class BootstrapHttpTest {
                 .content(body.replace("Admin", "x".repeat(151)))).andExpect(status().isBadRequest());
         verifyNoInteractions(auth);
     }
+
+    @Test void activacionPublicaSinJwt() throws Exception {
+        when(auth.activate(any())).thenReturn(java.util.Map.of("message","Cuenta activada","rol","ESTUDIANTE"));
+        mvc.perform(post("/api/auth/activate").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\""+"ab".repeat(32)+"\",\"contrasenia\":\"Password1\"}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(jsonPath("$.rol").value("ESTUDIANTE")).andExpect(jsonPath("$.token").doesNotExist());
+    }
+    @Test void activacionRechazaCamposVacios() throws Exception {
+        mvc.perform(post("/api/auth/activate").contentType(MediaType.APPLICATION_JSON)
+                .content("{}" )).andExpect(status().isBadRequest());
+    }
+    @Test
+    @org.springframework.security.test.context.support.WithMockUser(username="actor@correounivalle.edu.co")
+    void logoutTransfierePrincipalYRechazaOtraCuenta() throws Exception {
+        doThrow(new BootstrapException(HttpStatus.FORBIDDEN,"LOGOUT_ACCOUNT_MISMATCH","No permitido"))
+                .when(auth).logout("actor@correounivalle.edu.co","otro@correounivalle.edu.co");
+        mvc.perform(post("/api/auth/logout").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"correoInstitucional\":\"otro@correounivalle.edu.co\"}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("LOGOUT_ACCOUNT_MISMATCH"));
+    }
 }

@@ -33,16 +33,11 @@ public class EmailService {
         this.envioCorreoRepository = envioCorreoRepository;
     }
 
-    public void sendVerificationEmail(Usuario usuario, String token) {
+    public void sendPreparedVerificationEmail(AccountService.LegacyDispatch dispatch) {
+        Usuario usuario = dispatch.usuario();
+        String token = dispatch.token();
         String enlace = appBaseUrl + "/api/auth/verify?token=" + token;
-        EnvioCorreo envio = EnvioCorreo.builder()
-                .destinatario(usuario)
-                .tipo("VERIFICACION")
-                .estado("PENDIENTE")
-                .fechaEnvio(LocalDateTime.now())
-                .build();
-        envioCorreoRepository.save(envio);
-
+        EnvioCorreo envio = envioCorreoRepository.findById(dispatch.envioId()).orElseThrow();
         try {
             MimeMessage message = mailSender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
@@ -58,16 +53,16 @@ public class EmailService {
             envio.setError(null);
             envioCorreoRepository.save(envio);
         } catch (Exception e) {
-            log.warn("error al enviar correo de verificacion para {}: {}", usuario.getCorreoInstitucional(), e.getMessage());
+            log.warn("Fallo SMTP de verificación: {}", e.getClass().getSimpleName());
             envio.setEstado("FALLIDO");
-            envio.setError(e.getMessage());
+            envio.setError(e.getClass().getSimpleName());
             envioCorreoRepository.save(envio);
         }
     }
 
     private String buildHtmlContent(String nombre, String enlace) {
-        String nombreSeguro = nombre != null ? nombre : "";
-        String enlaceSeguro = enlace != null ? enlace : "#";
+        String nombreSeguro = org.springframework.web.util.HtmlUtils.htmlEscape(nombre != null ? nombre : "");
+        String enlaceSeguro = org.springframework.web.util.HtmlUtils.htmlEscape(enlace != null ? enlace : "#");
         StringBuilder sb = new StringBuilder();
         sb.append("<!DOCTYPE html>");
         sb.append("<html lang=\"es\">");

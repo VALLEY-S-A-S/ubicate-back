@@ -1,10 +1,5 @@
 package com.valley.ubicate.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
-import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.Optional;
 
 import org.springframework.security.authentication.AuthenticationManager;
@@ -14,7 +9,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import com.valley.ubicate.dto.AuthResponse;
 import com.valley.ubicate.dto.LoginRequest;
@@ -22,11 +16,8 @@ import com.valley.ubicate.dto.RegisterRequest;
 import com.valley.ubicate.exception.CuentaNoVerificadaException;
 import com.valley.ubicate.exception.InvalidCredentialsException;
 import com.valley.ubicate.model.EstadoUsuario;
-import com.valley.ubicate.model.PropositoToken;
-import com.valley.ubicate.model.TokenVerificacion;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.MatriculaRepository;
-import com.valley.ubicate.repository.TokenVerificacionRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
 import com.valley.ubicate.validation.CorreoInstitucionalValidator;
@@ -46,11 +37,10 @@ public class AuthService {
     private final CorreoInstitucionalValidator correoInstitucionalValidator;
     private final BootstrapService bootstrapService;
     private final PasswordEncoder passwordEncoder;
-    private final TokenVerificacionRepository tokenVerificacionRepository;
     private final MatriculaRepository matriculaRepository;
     private final EmailService emailService;
 
-    private final SecureRandom secureRandom = new SecureRandom();
+    private final AccountService accounts;
 
     //@esteban moreno
     //inyeccion de dependencias por constructor
@@ -62,18 +52,17 @@ public class AuthService {
                        CorreoInstitucionalValidator correoInstitucionalValidator,
                        BootstrapService bootstrapService,
                        PasswordEncoder passwordEncoder,
-                       TokenVerificacionRepository tokenVerificacionRepository,
                        MatriculaRepository matriculaRepository,
-                       EmailService emailService) {
+                       EmailService emailService, AccountService accounts) {
         this.authenticationManager = authenticationManager;
         this.usuarioRepository = usuarioRepository;
         this.jwtService = jwtService;
         this.correoInstitucionalValidator = correoInstitucionalValidator;
         this.bootstrapService = bootstrapService;
         this.passwordEncoder = passwordEncoder;
-        this.tokenVerificacionRepository = tokenVerificacionRepository;
         this.matriculaRepository = matriculaRepository;
         this.emailService = emailService;
+        this.accounts = accounts;
     }
 
     //@esteban moreno
@@ -82,6 +71,7 @@ public class AuthService {
     public AuthResponse login(LoginRequest request) {
         //@esteban valida que el correo sea del dominio de la universidad antes
         //de intentar autenticar, la excepcion la responde el handler global
+        request.setCorreoInstitucional(AccountService.normalizar(request.getCorreoInstitucional()));
         correoInstitucionalValidator.validar(request.getCorreoInstitucional());
 
         Optional<Usuario> usuarioOpt = usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional());
@@ -170,21 +160,7 @@ public class AuthService {
                 .orElse(null);
     }
 
-    //@santiago montenegro
-    //cierra la sesión del usuario incrementando el tokenVersion
-    //haciendo inválido todos los tokens JWT anteriores
-    public void logout(String correoInstitucional) {
-        //@esteban valida el dominio institucional antes de buscar el usuario
-        correoInstitucionalValidator.validar(correoInstitucional);
-
-        Usuario usuario = usuarioRepository.findByCorreoInstitucional(correoInstitucional)
-                .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado"));
-
-        usuario.setTokenVersion(usuario.getTokenVersion() + 1);
-        usuarioRepository.save(usuario);
-
-        log.info("Sesión cerrada para usuario: {}", correoInstitucional);
-    }
+    public void logout(String actor, String correo) { accounts.logout(actor, correo); }
 
     public void register(RegisterRequest request, String bootstrapKey) {
         bootstrapService.register(request, bootstrapKey);
@@ -194,84 +170,12 @@ public class AuthService {
         return bootstrapService.requiresSetup();
     }
 
-    @Transactional
-    public void resendVerification(String correoInstitucional) {
-        String correo = correoInstitucional != null ? correoInstitucional.trim().toLowerCase() : null;
-        correoInstitucionalValidator.validar(correo);
-        Optional<Usuario> usuarioOpt = usuarioRepository.findByCorreoInstitucional(correo);
-        if (usuarioOpt.isEmpty()) {
-            return;
-        }
-        Usuario usuario = usuarioOpt.get();
-        if (usuario.getEstadoUsuario() != EstadoUsuario.CREADO) {
-            return;
-        }
-        enviarTokenVerificacion(usuario);
+    public void resendVerification(String correo) {
+        var envio = accounts.prepareResend(correo);
+        if (envio != null) emailService.sendPreparedVerificationEmail(envio);
     }
-
-    @Transactional
-    public String verify(String token) {
-        if (token == null || token.isBlank()) {
-            return "INVALID";
-        }
-        String tokenHash = hashToken(token);
-        Optional<TokenVerificacion> tokenOpt = tokenVerificacionRepository.findByTokenHash(tokenHash);
-        if (tokenOpt.isEmpty()) {
-            return "INVALID";
-        }
-        TokenVerificacion tv = tokenOpt.get();
-        if (tv.getUsadoEn() != null) {
-            return "USED";
-        }
-        if (!tv.getExpiraEn().isAfter(LocalDateTime.now())) {
-            return "EXPIRED";
-        }
-        Usuario usuario = tv.getUsuario();
-        // Los enlaces anteriores solo verifican cuentas que ya tienen contraseña.
-        if (tv.getProposito() != PropositoToken.VERIFICACION_CORREO
-                || usuario.getEstadoUsuario() != EstadoUsuario.CREADO
-                || usuario.isRequiereDefinirContrasenia()) {
-            return "INVALID";
-        }
-        usuario.setEstadoUsuario(EstadoUsuario.VERIFICADO);
-        usuarioRepository.save(usuario);
-        tv.setUsadoEn(LocalDateTime.now());
-        tokenVerificacionRepository.save(tv);
-        return "OK";
+    public String verify(String token) { return accounts.verify(token); }
+    public java.util.Map<String,String> activate(com.valley.ubicate.dto.ActivateRequest request) {
+        return accounts.activate(request);
     }
-
-    private void enviarTokenVerificacion(Usuario usuario) {
-        tokenVerificacionRepository.deleteAllByUsuario(usuario);
-        String token = generarToken();
-        String tokenHash = hashToken(token);
-        TokenVerificacion tv = TokenVerificacion.builder()
-                .usuario(usuario)
-                .tokenHash(tokenHash)
-                .expiraEn(LocalDateTime.now().plusHours(24))
-                .creadoEn(LocalDateTime.now())
-                .build();
-        tokenVerificacionRepository.save(tv);
-        try {
-            emailService.sendVerificationEmail(usuario, token);
-        } catch (Exception e) {
-            log.warn("error enviando correo de verificacion", e);
-        }
-    }
-
-    private String generarToken() {
-        byte[] bytes = new byte[32];
-        secureRandom.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
-    }
-
-    private String hashToken(String token) {
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] digest = md.digest(token.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (Exception e) {
-            throw new IllegalStateException("error al hashear token", e);
-        }
-    }
-
 }
