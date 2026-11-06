@@ -200,7 +200,7 @@ class AuthServiceTest {
     @Test
     void loginConCuentaPendienteYContraseniaCorrecta_lanzaCuentaNoVerificada() {
         Usuario usuario = usuarioDePrueba();
-        usuario.setEstadoUsuario(EstadoUsuario.PENDIENTE_VERIFICACION);
+        usuario.setEstadoUsuario(EstadoUsuario.CREADO);
         when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
                 .thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches(request.getContrasenia(), usuario.getContraseniaHash())).thenReturn(true);
@@ -212,7 +212,7 @@ class AuthServiceTest {
     @Test
     void loginConCuentaPendienteYContraseniaIncorrecta_lanzaInvalidCredentials() {
         Usuario usuario = usuarioDePrueba();
-        usuario.setEstadoUsuario(EstadoUsuario.PENDIENTE_VERIFICACION);
+        usuario.setEstadoUsuario(EstadoUsuario.CREADO);
         when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
                 .thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches(request.getContrasenia(), usuario.getContraseniaHash())).thenReturn(false);

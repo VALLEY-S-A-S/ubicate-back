@@ -3,6 +3,8 @@ package com.valley.ubicate.repository;
 import com.valley.ubicate.model.Usuario;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import java.util.Optional;
 
 
@@ -12,6 +14,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     //entitygraph para traer el rol de forma eager y evitar la carga perezosa
     //fuera de transaccion
     @EntityGraph(attributePaths = {"rol", "sede"})
-    Optional<Usuario> findByCorreoInstitucional(String correoInstitucional);
+    @Query("select u from Usuario u where lower(trim(u.correoInstitucional)) = lower(trim(:correoInstitucional))")
+    Optional<Usuario> findByCorreoInstitucional(@Param("correoInstitucional") String correoInstitucional);
 
 }

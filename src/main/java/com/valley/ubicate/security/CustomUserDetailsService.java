@@ -40,7 +40,7 @@ public class CustomUserDetailsService implements UserDetailsService{
         return User.builder().username(u.getCorreoInstitucional())
         .password(u.getContraseniaHash())
         .authorities("ROLE_"+ u.getRol().getNombre())
-        .disabled(u.getEstadoUsuario() != EstadoUsuario.VERIFICADO)
+        .disabled(u.getEstadoUsuario() != EstadoUsuario.VERIFICADO || u.isRequiereDefinirContrasenia())
         .build();
     }
 

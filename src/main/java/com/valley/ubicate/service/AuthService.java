@@ -24,6 +24,7 @@ import com.valley.ubicate.dto.RegisterRequest;
 import com.valley.ubicate.exception.CuentaNoVerificadaException;
 import com.valley.ubicate.exception.InvalidCredentialsException;
 import com.valley.ubicate.model.EstadoUsuario;
+import com.valley.ubicate.model.PropositoToken;
 import com.valley.ubicate.model.Rol;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TokenVerificacion;
@@ -95,7 +96,10 @@ public class AuthService {
         Optional<Usuario> usuarioOpt = usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional());
         if (usuarioOpt.isPresent()) {
             Usuario usuario = usuarioOpt.get();
-            if (usuario.getEstadoUsuario() == EstadoUsuario.PENDIENTE_VERIFICACION) {
+            if (usuario.isRequiereDefinirContrasenia()) {
+                throw new InvalidCredentialsException();
+            }
+            if (usuario.getEstadoUsuario() == EstadoUsuario.CREADO) {
                 if (passwordEncoder.matches(request.getContrasenia(), usuario.getContraseniaHash())) {
                     throw new CuentaNoVerificadaException();
                 } else {
@@ -138,7 +142,11 @@ public class AuthService {
         Usuario usuario = usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional())
                 .orElseThrow(() -> new IllegalStateException("Usuario autenticado no encontrado"));
 
-        if (usuario.getEstadoUsuario() == EstadoUsuario.PENDIENTE_VERIFICACION) {
+        if (usuario.isRequiereDefinirContrasenia()) {
+            throw new InvalidCredentialsException();
+        }
+
+        if (usuario.getEstadoUsuario() == EstadoUsuario.CREADO) {
             throw new CuentaNoVerificadaException();
         }
         if (usuario.getEstadoUsuario() == EstadoUsuario.SUSPENDIDO) {
@@ -230,7 +238,7 @@ public class AuthService {
                 .contraseniaHash(passwordEncoder.encode(contrasenia))
                 .rol(rol)
                 .sede(sede)
-                .estadoUsuario(EstadoUsuario.PENDIENTE_VERIFICACION)
+                .estadoUsuario(EstadoUsuario.CREADO)
                 .tokenVersion(0)
                 .notificacionesActivas(true)
                 .build();
@@ -250,7 +258,7 @@ public class AuthService {
             return;
         }
         Usuario usuario = usuarioOpt.get();
-        if (usuario.getEstadoUsuario() != EstadoUsuario.PENDIENTE_VERIFICACION) {
+        if (usuario.getEstadoUsuario() != EstadoUsuario.CREADO) {
             return;
         }
         enviarTokenVerificacion(usuario);
@@ -270,10 +278,16 @@ public class AuthService {
         if (tv.getUsadoEn() != null) {
             return "USED";
         }
-        if (tv.getExpiraEn().isBefore(LocalDateTime.now())) {
+        if (!tv.getExpiraEn().isAfter(LocalDateTime.now())) {
             return "EXPIRED";
         }
         Usuario usuario = tv.getUsuario();
+        // Los enlaces anteriores solo verifican cuentas que ya tienen contraseña.
+        if (tv.getProposito() != PropositoToken.VERIFICACION_CORREO
+                || usuario.getEstadoUsuario() != EstadoUsuario.CREADO
+                || usuario.isRequiereDefinirContrasenia()) {
+            return "INVALID";
+        }
         usuario.setEstadoUsuario(EstadoUsuario.VERIFICADO);
         usuarioRepository.save(usuario);
         tv.setUsadoEn(LocalDateTime.now());

@@ -54,6 +54,7 @@ public class EmailService {
             helper.addInline("logoUnivalle", new ClassPathResource("logo-univalle.png"));
             mailSender.send(message);
             envio.setEstado("ENVIADO");
+            envio.setEnviadoEn(LocalDateTime.now());
             envio.setError(null);
             envioCorreoRepository.save(envio);
         } catch (Exception e) {

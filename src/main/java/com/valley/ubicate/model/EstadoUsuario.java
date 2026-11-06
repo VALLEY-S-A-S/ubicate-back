@@ -6,7 +6,7 @@ public enum EstadoUsuario {
     //mantener la enumaeracion de VERIFICADO
     //ya que esta esta siendo evaluada al momento
     //de iniciar sesion
-    PENDIENTE_VERIFICACION,
+    CREADO,
     VERIFICADO,
     SUSPENDIDO
 }
