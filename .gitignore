@@ -28,6 +28,9 @@ spring-boot-devtools.properties
 .env
 .env.local
 
+# Python integration tests
+__pycache__/
+
 # Local instructions (not committed)
 AGENTS.md
 

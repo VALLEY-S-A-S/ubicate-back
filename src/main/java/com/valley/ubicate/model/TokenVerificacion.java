@@ -2,6 +2,8 @@ package com.valley.ubicate.model;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -36,6 +38,11 @@ public class TokenVerificacion {
 
     @Column(name = "token_hash", nullable = false, length = 64)
     private String tokenHash;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "proposito", nullable = false, length = 30)
+    private PropositoToken proposito = PropositoToken.VERIFICACION_CORREO;
 
     @Column(name = "expira_en", nullable = false)
     private LocalDateTime expiraEn;

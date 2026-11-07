@@ -26,16 +26,13 @@ import jakarta.servlet.http.HttpServletResponse;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
-    private final CustomUserDetailsService userDetailsService;
     private final UsuarioRepository usuarioRepository;
 
     //@esteban moreno
     //inyeccion de dependencias por constructor
 public JwtAuthenticationFilter(JwtService jwtService,
-                               CustomUserDetailsService userDetailsService,
                                UsuarioRepository usuarioRepository) {
         this.jwtService = jwtService;
-        this.userDetailsService = userDetailsService;
         this.usuarioRepository = usuarioRepository;
     }
 
@@ -69,8 +66,10 @@ public JwtAuthenticationFilter(JwtService jwtService,
                     Usuario usuario = usuarioRepository.findByCorreoInstitucional(username)
                             .orElse(null);
 
-                    if (usuario != null && Objects.equals(tokenVersionFromClaims, usuario.getTokenVersion())) {
-                        UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                    if (usuario != null && tokenVersionFromClaims != null
+                            && Objects.equals(tokenVersionFromClaims, usuario.getTokenVersion())) {
+                        // Versión, estado y autoridades proceden de la misma lectura de BD.
+                        UserDetails userDetails = CustomUserDetailsService.desdeUsuario(usuario);
 
                         //@esteban moreno
                         //rechequeamos el estado del usuario para que un token de
