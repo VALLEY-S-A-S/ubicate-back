@@ -19,6 +19,15 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 //respuestas http para que los controladores no tengan que hacerlo
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+    @ExceptionHandler(ImportacionInvalidaException.class)
+    public ResponseEntity<Map<String,Object>> handleImportacion(ImportacionInvalidaException e) {
+        return ResponseEntity.unprocessableEntity().body(Map.of("message", e.getMessage(), "errors", e.getErrores()));
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String,String>> handleUploadSize(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("message", "El archivo supera el tamaño permitido de 5 MiB."));
+    }
     @ExceptionHandler(PasswordValidationException.class)
     public ResponseEntity<Map<String,Object>> handlePassword(PasswordValidationException e) {
         return errorResponse(HttpStatus.BAD_REQUEST, Map.of("contrasenia", e.getMessage()), e.getMessage());

@@ -70,12 +70,22 @@ public class AccountService {
     @Transactional
     public Map<String,String> activate(ActivateRequest request) {
         PasswordPolicy.validar(request.getContrasenia());
-        var u=owner(request.getToken());
-        var t=u==null ? null : tokens.findByTokenHash(hash(request.getToken())).orElse(null);
-        String result=u==null ? "INVALID" : validar(t,u,PropositoToken.ACTIVACION_CUENTA);
-        if (!result.equals("OK")) throw new BootstrapException(HttpStatus.BAD_REQUEST,"ACTIVATION_"+result,"Enlace de activación inválido, vencido o utilizado.");
+        var u=cuentaParaActivar(request.getToken());
         u.setContraseniaHash(encoder.encode(request.getContrasenia())); habilitar(u);
         return Map.of("message","Cuenta activada correctamente. Ya puedes iniciar sesión.","rol",u.getRol().getNombre());
+    }
+    private Usuario cuentaParaActivar(String raw) {
+        var u=owner(raw);
+        var t=u==null ? null : tokens.findByTokenHash(hash(raw)).orElse(null);
+        String result=u==null ? "INVALID" : validar(t,u,PropositoToken.ACTIVACION_CUENTA);
+        if (!result.equals("OK")) throw new BootstrapException(HttpStatus.BAD_REQUEST,"ACTIVATION_"+result,"Enlace de activación inválido, vencido o utilizado.");
+        return u;
+    }
+    @Transactional
+    public com.valley.ubicate.dto.ActivationInfoResponse activationInfo(String raw) {
+        // Comparte la validación y bloqueo de activación, sin consumir ni modificar la cuenta.
+        var user=cuentaParaActivar(raw);
+        return new com.valley.ubicate.dto.ActivationInfoResponse(user.getCorreoInstitucional());
     }
     @Transactional
     public String verify(String raw) {

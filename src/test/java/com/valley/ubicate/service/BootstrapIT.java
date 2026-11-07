@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(properties = {
-    "spring.config.import=",
+    "spring.config.import=", "app.mail-worker.enabled=false",
     "spring.datasource.url=jdbc:tc:postgresql:18:///ubicate_b2",
     "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
     "spring.datasource.username=test", "spring.datasource.password=test",

@@ -20,6 +20,7 @@ import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
+import com.valley.ubicate.security.RolesUsuario;
 import com.valley.ubicate.validation.CorreoInstitucionalValidator;
 
 import lombok.extern.slf4j.Slf4j;
@@ -134,6 +135,8 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
 
+        if (!RolesUsuario.habilitado(usuario)) throw new InvalidCredentialsException();
+
         String token = jwtService.generateToken(usuario);
 
         //@esteban moreno
@@ -160,6 +163,17 @@ public class AuthService {
                 .orElse(null);
     }
 
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public com.valley.ubicate.dto.PerfilResponse me(String actor) {
+        var usuario = usuarioRepository.findByCorreoInstitucional(AccountService.normalizar(actor))
+                .orElseThrow(InvalidCredentialsException::new);
+        if (!RolesUsuario.habilitado(usuario)) throw new InvalidCredentialsException();
+        return new com.valley.ubicate.dto.PerfilResponse(usuario.getId(), usuario.getNombre(),
+                usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
+                usuario.getSede() == null ? null : usuario.getSede().getId(),
+                usuario.getCodigoInstitucional(), obtenerPrograma(usuario.getId()));
+    }
+
     public void logout(String actor, String correo) { accounts.logout(actor, correo); }
 
     public void register(RegisterRequest request, String bootstrapKey) {
@@ -177,5 +191,8 @@ public class AuthService {
     public String verify(String token) { return accounts.verify(token); }
     public java.util.Map<String,String> activate(com.valley.ubicate.dto.ActivateRequest request) {
         return accounts.activate(request);
+    }
+    public com.valley.ubicate.dto.ActivationInfoResponse activationInfo(String token) {
+        return accounts.activationInfo(token);
     }
 }

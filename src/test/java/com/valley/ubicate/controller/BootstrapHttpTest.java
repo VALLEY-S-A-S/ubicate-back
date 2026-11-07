@@ -75,4 +75,17 @@ class BootstrapHttpTest {
                 .content("{\"correoInstitucional\":\"otro@correounivalle.edu.co\"}"))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("LOGOUT_ACCOUNT_MISMATCH"));
     }
+    @Test void informacionDeActivacionPublicaNoCacheableYMinima() throws Exception {
+        when(auth.activationInfo(anyString())).thenReturn(new com.valley.ubicate.dto.ActivationInfoResponse("cuenta@correounivalle.edu.co"));
+        mvc.perform(post("/api/auth/activation-info").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\""+"ab".repeat(32)+"\"}"))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
+                .andExpect(content().json("{\"correoInstitucional\":\"cuenta@correounivalle.edu.co\"}",true));
+    }
+    @Test void informacionRechazaTokenAusente() throws Exception {
+        mvc.perform(post("/api/auth/activation-info").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isBadRequest());
+        verify(auth,never()).activationInfo(any());
+    }
+
 }

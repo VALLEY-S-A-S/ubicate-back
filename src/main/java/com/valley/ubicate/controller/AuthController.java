@@ -45,6 +45,12 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<com.valley.ubicate.dto.PerfilResponse> me(java.security.Principal principal) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(authService.me(principal.getName()));
+    }
+
     //@santiago montenegro
     //endpoint de logout, recibe el correo institucional y cierra la sesión
     //incrementando el tokenVersion, invalidando tokens JWT anteriores
@@ -70,6 +76,13 @@ public class AuthController {
     @PostMapping("/activate")
     public ResponseEntity<Map<String,String>> activate(@Valid @RequestBody com.valley.ubicate.dto.ActivateRequest request) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(authService.activate(request));
+    }
+
+    @PostMapping("/activation-info")
+    public ResponseEntity<com.valley.ubicate.dto.ActivationInfoResponse> activationInfo(
+            @Valid @RequestBody com.valley.ubicate.dto.ActivationInfoRequest request) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(authService.activationInfo(request.getToken()));
     }
 
     @GetMapping("/verify")

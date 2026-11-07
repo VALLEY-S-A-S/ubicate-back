@@ -11,7 +11,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 
-@SpringBootTest(properties={"spring.config.import=","spring.datasource.url=jdbc:tc:postgresql:18:///ubicate_b3",
+@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","spring.datasource.url=jdbc:tc:postgresql:18:///ubicate_b3",
     "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
     "spring.datasource.username=test","spring.datasource.password=test",
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
@@ -104,4 +104,28 @@ class AccountIT {
         assertThat(jdbc.queryForObject("select count(*) from envio_correo",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select estado from envio_correo",String.class)).isEqualTo("ENVIADO");
     }
+    @Test void consultaDestinatarioNoConsumeTokenYActivarLoInvalida() throws Exception {
+        fixture(true);
+        for(int i=0;i<2;i++) mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/auth/activation-info")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"token\":\""+raw+"\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control","no-store"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json("{\"correoInstitucional\":\"fixture@correounivalle.edu.co\"}",true));
+        assertThat(jdbc.queryForObject("select count(*) from token_verificacion where usado_en is null",Integer.class)).isEqualTo(1);
+        accounts.activate(request());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/auth/activation-info")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"token\":\""+raw+"\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("ACTIVATION_USED"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.correoInstitucional").doesNotExist());
+    }
+    @Test void consultaEnlaceVencidoNoExponeCorreo() throws Exception {
+        fixture(true);jdbc.update("update token_verificacion set expira_en=localtimestamp-interval '1 second'");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/auth/activation-info")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{\"token\":\""+raw+"\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isBadRequest())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.code").value("ACTIVATION_EXPIRED"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.correoInstitucional").doesNotExist());
+    }
+
 }

@@ -258,3 +258,224 @@ JDK 21 y Docker, y las pruebas SQL indicadas en B1. `AccountIT` usa PostgreSQL
 independiente y SMTP simulado: prueba activación/login, doble activación, reenvíos
 simultáneos, activación contra reenvío, rollback, JWT previos, cancelación y envío
 antiguo después de commit. No probar con cuentas reales ni reabrir la instalación.
+
+### B4: importación de usuarios desde Excel
+
+Rama: `feature/auth-roles-importacion-back`. No requiere una migración nueva.
+Todas las rutas siguientes requieren JWT de un ADMIN/ADMINISTRADOR verificado.
+El backend obtiene la sede del administrador autenticado; el archivo no puede
+asignar una sede distinta. Administradores de la misma sede pueden consultar y
+reintentar sus importaciones; los de otra sede reciben 404.
+
+| Método | Ruta | Resultado |
+| --- | --- | --- |
+| GET | `/api/admin/usuarios/plantilla` | Descarga `plantilla-usuarios.xlsx` |
+| POST | `/api/admin/usuarios/importaciones` | Multipart `archivo`; 201 `{id,totalUsuarios}` y `Location` |
+| GET | `/api/admin/usuarios/importaciones/{id}` | Detalle de filas y conteos por último estado de correo |
+| POST | `/api/admin/usuarios/importaciones/{id}/reintentar-correos` | 202 `{encolados}` |
+
+El Excel debe tener una sola hoja y las columnas exactas, en este orden:
+`nombre`, `correoInstitucional`, `rol`. Se admiten ADMIN, ESTUDIANTE, DOCENTE,
+LOGISTICA y OPERARIO; PROFESOR equivale a DOCENTE y ADMINISTRADOR a ADMIN.
+Los roles no distinguen mayúsculas y los correos se guardan en minúsculas,
+sin espacios iniciales/finales. Nombre y correo admiten hasta 150 caracteres.
+Las filas completamente vacías se ignoran conservando la numeración de Excel.
+La plantilla descargada contiene únicamente las cabeceras.
+
+Límites: 1000 usuarios, archivo `.xlsx` de 5 MiB, ZIP de hasta 100 entradas y
+20 MiB de contenido descomprimido. Se rechazan fórmulas, celdas numéricas en
+campos de texto, macros, vínculos externos, columnas adicionales, archivos
+corruptos, correos repetidos y correos ya registrados. No se evalúan fórmulas.
+
+Los errores de validación devuelven 422:
+
+```json
+{"message":"La importación contiene errores. No se creó ningún usuario.","errors":[{"fila":3,"campo":"rol","mensaje":"Rol permitido: ADMIN, ESTUDIANTE, DOCENTE, LOGISTICA u OPERARIO."}]}
+```
+
+`fila: 0` identifica errores generales del archivo y `fila: 1` errores de
+cabecera. El límite multipart responde 413 antes de procesar el archivo.
+Una colisión concurrente en la base devuelve 409. Cualquier fallo al persistir
+revierte todo el lote: usuarios, importación, filas y tareas de correo.
+
+Las cuentas nuevas quedan CREADO, con `requiere_definir_contrasenia=true`,
+`token_version=0` y un hash aleatorio desconocido. **B4 no envía correos ni genera
+tokens**: crea tareas ACTIVACION/PENDIENTE para el trabajador de B5. No se deben
+entregar contraseñas temporales. El detalle no expone hashes ni enlaces.
+Los conteos representan la última tarea de cada fila, no todo el historial.
+
+El reintento conserva el registro FALLIDO y crea una tarea nueva con cero
+intentos. Solo lo hace si la última tarea de activación de esa fila falló,
+la cuenta continúa pendiente y no tiene otra tarea activa. Solicitudes
+concurrentes se coordinan bloqueando usuarios en orden de id.
+
+Prueba manual con un JWT de administrador en la variable `TOKEN`:
+
+```bash
+curl --fail-with-body -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8080/api/admin/usuarios/plantilla -o /tmp/plantilla-usuarios.xlsx
+# Completar una copia de la plantilla antes de importar.
+curl --fail-with-body -H "Authorization: Bearer $TOKEN" \
+  -F 'archivo=@/tmp/usuarios.xlsx' \
+  http://localhost:8080/api/admin/usuarios/importaciones
+curl --fail-with-body -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8080/api/admin/usuarios/importaciones/1
+```
+
+Validación automatizada:
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw test
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Ppostgres-it verify
+```
+
+`UsuariosExcelTest` cubre límites, fórmulas, normalización y errores.
+`ImportacionUsuariosHttpTest` cubre permisos y contrato HTTP.
+`ImportacionUsuariosIT` usa PostgreSQL aislado para comprobar atomicidad,
+aislamiento de sede, colisiones y reintentos concurrentes, incluida activación
+simultánea. Nunca usa `ubicate_db`. Plan detallado: [B4](docs/B4-plan.md).
+
+### B5: trabajador de correos de activación
+
+Plan: [B5](docs/B5-plan.md). No requiere otra migración.
+El trabajador está habilitado por defecto. Después del arranque espera diez
+segundos, busca hasta 20 tareas vencidas y procesa el lote; vuelve a consultar
+diez segundos después de terminar. Solo selecciona ACTIVACION con
+`procesamiento_async=true`. Las verificaciones antiguas y los demás correos
+conservan su comportamiento.
+
+Para pausarlo configura `MAIL_WORKER_ENABLED=false` en `.env` y reinicia el
+backend. Para activarlo usa `MAIL_WORKER_ENABLED=true`. Esto controla el
+programador; las solicitudes de importación/reenvío siguen creando tareas.
+Antes de enviar invitaciones, configura `MAIL_HOST`, `MAIL_PORT`,
+`MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` y `APP_FRONTEND_URL` para el
+entorno correspondiente. La página `/#/activar-cuenta` se implementará en la
+etapa frontend; se puede mantener el trabajador deshabilitado hasta entonces.
+
+Cada tarea toma un bloqueo de usuario con `SKIP LOCKED`, revalida el estado y
+reserva un intento durante cinco minutos. Los tokens nuevos duran 24 horas,
+invalidan los anteriores y solo se persiste su hash SHA-256. El correo incluye
+un enlace para definir contraseña; no contiene contraseñas temporales.
+El envío SMTP ocurre fuera de transacción, con HTML escapado y alternativa de
+texto. Se mantienen los tiempos de espera SMTP de cinco segundos configurados
+en B3. Las instancias que compartan base deben usar la misma zona horaria,
+puesto que los campos existentes son TIMESTAMP sin zona.
+
+| Resultado | Estado y siguiente paso |
+| --- | --- |
+| SMTP acepta el mensaje | ENVIADO, fecha efectiva y reserva liberada |
+| Primer fallo SMTP | PENDIENTE, reintento en un minuto |
+| Segundo fallo SMTP | PENDIENTE, reintento en cinco minutos |
+| Tercer fallo SMTP | FALLIDO; disponible para reintento administrativo de B4 |
+| Proceso caído / reserva vencida | Nuevo intento al vencer cinco minutos; máximo tres reservas |
+| Tercer intento abandonado | FALLIDO con código RESERVA_VENCIDA |
+| Cuenta activada, suspendida o incompatible | CANCELADO |
+
+El UUID del intento impide que una respuesta tardía sobrescriba una nueva
+reserva o una cancelación. Se comprueban cuenta y reserva antes de SMTP y al
+registrar el resultado. No se guardan enlaces en la cola ni mensajes de error
+SMTP que puedan contener datos del destinatario. Los errores persistidos son
+códigos genéricos; los logs identifican tarea y clase de excepción.
+
+SMTP no permite garantizar entrega exactamente una vez. Si el servidor acepta
+el mensaje y el proceso cae antes de registrar ENVIADO, una recuperación puede
+reenviarlo con un enlace nuevo, invalidando el anterior. También puede haber un
+correo en vuelo al activar o suspender una cuenta; su respuesta tardía no
+restaura la tarea cancelada ni habilita una cuenta suspendida.
+
+Pruebas: `ActivationQueueServiceTest`, `ActivationMailSenderTest` y
+`ActivationMailWorkerTest` cubren reservas, estados, contenido y errores.
+`ActivationQueueIT` usa PostgreSQL aislado y SMTP simulado para comprobar
+concurrencia, recuperación, token confirmado antes del envío, rollback,
+selección de tareas y respuestas tardías. El programador está desactivado en
+los tests de integración para evitar envíos en segundo plano.
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw test
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Ppostgres-it verify
+```
+
+### B6: permisos y perfil de la sesión
+
+Plan: [B6](docs/B6-plan.md). Rama `feature/auth-roles-importacion-back`.
+No requiere migraciones nuevas ni modifica los usuarios existentes.
+
+| Operación | ADMIN / ADMINISTRADOR | ESTUDIANTE / DOCENTE | LOGISTICA / OPERARIO |
+| --- | --- | --- | --- |
+| Perfil propio y logout | Sí | Sí | Sí |
+| Búsqueda y catálogos GET existentes | Público | Público | Público |
+| Crear, consultar, cancelar y liberar reservas propias | Sí | Sí | No |
+| Administrar espacios y bloques | Sí | No | No |
+| Importar usuarios, consultar lotes y reintentar correos | Sí, en su sede | No | No |
+
+`GET /api/auth/me` requiere JWT y devuelve exclusivamente el perfil del
+principal autenticado. No admite seleccionar otra identidad con parámetros de
+URL. Conserva el rol persistido, incluido el alias histórico ADMINISTRADOR.
+La respuesta incluye `Cache-Control: no-store` y tiene esta estructura:
+
+```json
+{
+  "id": 1,
+  "nombre": "Alejandro",
+  "correoInstitucional": "alejandro@correounivalle.edu.co",
+  "rol": "ADMIN",
+  "sedeId": 1,
+  "codigoInstitucional": null,
+  "programa": null
+}
+```
+
+No devuelve token, hash de contraseña, tokenVersion ni enlaces. Ejemplo:
+
+```bash
+curl --fail-with-body -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8080/api/auth/me
+```
+
+En cada petición protegida, la firma y vigencia del JWT se validan y luego se
+comprueban versión, estado y rol con una sola lectura actual de la cuenta.
+La claim `rol` no concede permisos: un cambio de rol en base de datos se aplica
+en las peticiones posteriores incluso con el JWT anterior. Cambiar
+`token_version` invalida ese JWT. Solo están habilitados los roles conocidos
+con estado VERIFICADO y contraseña definida; cuentas CREADO, SUSPENDIDO,
+pendientes de contraseña, inexistentes o con rol desconocido no autentican.
+
+Una petición sin autenticación válida recibe 401 en rutas protegidas; una
+cuenta autenticada sin el rol requerido recibe 403. Las búsquedas y catálogos
+públicos siguen funcionando sin sesión, incluso si se presenta un JWT inválido.
+Los clientes deben usar `/api/auth/me` para comprobar la sesión. Las rutas de
+búsqueda no sirven para comprobar si el JWT continúa habilitado.
+
+La web administrativa y la navegación móvil se adaptan en sus siguientes
+etapas. El backend permite a los cinco roles iniciar sesión y protege cada
+operación; no confía en un parámetro de plataforma enviado por el cliente.
+ADMINISTRADOR conserva permisos administrativos y de reservas, equivalentes
+a ADMIN. No se incorporan endpoints para editar roles o estados.
+
+Pruebas nuevas: `JwtAuthenticationFilterTest` usa firmas reales para comprobar
+revocación, estado y autoridades actuales; `PerfilServiceTest` y
+`PermisosHttpTest` cubren el perfil y la matriz HTTP. `AutorizacionIT` recorre
+bootstrap → Excel → correo simulado → activación → login → autorización de los
+cinco roles, además de validar JWT, logout y compatibilidad ADMINISTRADOR.
+Usa PostgreSQL aislado, no `ubicate_db`, y no envía correos reales.
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw test
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Ppostgres-it verify
+```
+
+### Destinatario en el formulario de activación
+
+`POST /api/auth/activation-info` es público y recibe `{token}` en JSON. Con un
+enlace ACTIVACION_CUENTA válido devuelve solo `{correoInstitucional}` y
+`Cache-Control: no-store`. Aplica las mismas comprobaciones de propietario,
+propósito, vencimiento, uso y estado que la activación, bajo el mismo bloqueo
+de usuario. No consume el token ni cambia contraseña, estado o versión.
+Enlaces inválidos, usados o vencidos responden 400 sin devolver el correo.
+El DTO de entrada no implementa toString con sus campos para evitar registrar
+el token en los logs de lectura JSON. No cambia el formato de los enlaces ni
+requiere migración; también sirve para enlaces enviados previamente.
+
+`ActivationInfoTest` y `BootstrapHttpTest` cubren contrato, errores y ausencia
+de modificaciones. `AccountIT` comprueba consulta repetida, activación posterior
+y rechazo sin correo después de usar o vencer el enlace.

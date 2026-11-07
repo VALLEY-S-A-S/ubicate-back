@@ -9,6 +9,10 @@ import java.util.Optional;
 
 
 public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
+    @Query(value = "select * from usuario where id = :id for update skip locked", nativeQuery = true)
+    Optional<Usuario> findParaCola(@Param("id") Integer id);
+    @Query("select lower(trim(u.correoInstitucional)) from Usuario u where lower(trim(u.correoInstitucional)) in :correos")
+    java.util.List<String> findCorreosExistentes(@Param("correos") java.util.Collection<String> correos);
     boolean existsBy();
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Usuario u where u.id = :id")
