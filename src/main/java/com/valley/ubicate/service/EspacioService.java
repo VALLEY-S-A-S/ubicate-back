@@ -79,7 +79,10 @@ public class EspacioService {
             LocalDateTime inicio, LocalDateTime fin, Pageable pageable) {
         Integer idSedeResuelta = sedeService.resolverSedeId(sedeId);
         if (!espacioRepository.existsBySedeId(idSedeResuelta)) {
-            throw new RecursoNoEncontradoException("No hay espacios en el sistema");
+            // La sede no tiene espacios registrados: devolver pagina vacia (200)
+            // en lugar de 404, para que el panel muestre su estado vacio (HU-13 #9)
+            // y el boton de crear siga disponible.
+            return PageResponse.of(Page.<EspacioResponse>empty(pageable));
         }
         Page<EspacioResponse> page = espacioRepository
                 .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, q, pageable)
