@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.valley.ubicate.dto.EspacioRequest;
 import com.valley.ubicate.dto.EspacioResponse;
 import com.valley.ubicate.dto.PageResponse;
+import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.AdminSinSedeException;
 import com.valley.ubicate.exception.EspacioDuplicadoException;
 import com.valley.ubicate.exception.EspacioEnUsoException;
@@ -111,7 +112,7 @@ public class EspacioService {
                 .tipoEspacio(tipoEspacio)
                 .codigo(codigo)
                 .nombre(request.getNombre().trim())
-                .estado("DISPONIBLE")
+                .estado(EstadoEspacio.DISPONIBLE)
                 .build();
 
         try {
@@ -164,7 +165,7 @@ public class EspacioService {
                     "El estado debe ser DISPONIBLE o DESHABILITADO");
         }
 
-        espacio.setEstado(estadoNormalizado);
+        espacio.setEstado(EstadoEspacio.valueOf(estadoNormalizado));
         return toDto(espacioRepository.saveAndFlush(espacio));
     }
 
@@ -266,7 +267,7 @@ public class EspacioService {
                 .id(e.getId())
                 .codigo(e.getCodigo())
                 .nombre(e.getNombre())
-                .estado(e.getEstado())
+                .estado(e.getEstado() == null ? null : e.getEstado().name())
                 .sedeId(e.getSede().getId())
                 .sedeNombre(e.getSede().getNombre())
                 .tipoEspacioId(e.getTipoEspacio().getId())

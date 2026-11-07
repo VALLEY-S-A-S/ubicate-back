@@ -1,5 +1,7 @@
 package com.valley.ubicate.model;
 
+import com.valley.ubicate.enums.EstadoEspacio;
+
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -35,6 +37,8 @@ public class Espacio {
     @Column(name = "nombre", nullable = false)
     private String nombre;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "estado")
-    private String estado; // TODO: convertir a enum cuando se definan los valores
+    private EstadoEspacio estado; 
+    
 }

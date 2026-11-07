@@ -94,6 +94,10 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/verify", "/api/auth/resend-verification", "/api/health").permitAll()
+                        //@lady vidal - el horario de asignaciones es exclusivo del panel web de administracion,
+                        //debe ir antes del permitAll de /api/espacios/** para que no quede publico
+                        .requestMatchers(HttpMethod.GET, "/api/espacios/horario", "/api/espacios/horario/**")
+                        .hasAnyRole("ADMIN", "ADMINISTRADOR")
                         .requestMatchers(HttpMethod.GET, "/api/espacios", "/api/espacios/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/espacios").hasAnyRole("ADMIN", "ADMINISTRADOR")
                         .requestMatchers(HttpMethod.PUT, "/api/espacios", "/api/espacios/**").hasAnyRole("ADMIN", "ADMINISTRADOR")

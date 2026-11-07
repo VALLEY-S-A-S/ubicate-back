@@ -30,6 +30,7 @@ spring-boot-devtools.properties
 
 # Local instructions (not committed)
 AGENTS.md
+README_FILTRARYCONSULTAR.md
 
 # Local seed/test scripts (not committed)
 scripts/
