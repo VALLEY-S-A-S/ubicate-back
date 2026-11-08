@@ -39,6 +39,9 @@ public class Espacio {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "estado")
-    private EstadoEspacio estado; 
-    
+    private EstadoEspacio estado;
+
+    @Column(name = "capacidad")
+    private Integer capacidad;
+
 }

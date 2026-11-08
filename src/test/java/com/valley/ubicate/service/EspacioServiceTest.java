@@ -88,12 +88,15 @@ class EspacioServiceTest {
     private final LocalDateTime fin = LocalDateTime.of(2026, 11, 2, 16, 0);
 
     @Test
-    void listar_sedeVacia_lanza404() {
+    void listar_sedeVacia_retornaPaginaVacia() {
         when(sedeService.resolverSedeId(null)).thenReturn(1);
         when(espacioRepository.existsBySedeId(1)).thenReturn(false);
 
-        assertThatThrownBy(() -> espacioService.listar(null, null, null, null, null, null, null, pageable))
-                .isInstanceOf(RecursoNoEncontradoException.class);
+        PageResponse<EspacioResponse> result =
+                espacioService.listar(null, null, null, null, null, null, null, pageable);
+
+        assertThat(result.getContent()).isEmpty();
+        assertThat(result.getTotalElements()).isZero();
     }
 
     @Test

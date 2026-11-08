@@ -23,4 +23,8 @@ public class ElementoCatalogo {
 
     @Column(name = "nombre", nullable = false)
     private String nombre;
+
+    @Column(name = "activo", nullable = false)
+    @Builder.Default
+    private Boolean activo = true;
 }

@@ -94,14 +94,13 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/api/admin/usuarios", "/api/admin/usuarios/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
-
                         .requestMatchers(HttpMethod.POST, "/api/auth/activate", "/api/auth/activation-info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/bootstrap-status").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/resend-verification").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/verify", "/api/health").permitAll()
-
                         //@lady vidal - el horario de asignaciones es exclusivo del panel web de administracion,
                         //debe ir antes del permitAll de /api/espacios/** para que no quede publico
                         .requestMatchers(HttpMethod.GET, "/api/espacios/horario", "/api/espacios/horario/**")
@@ -113,6 +112,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/asignaciones")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
 
+                        .requestMatchers("/api/catalogo", "/api/catalogo/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers("/api/espacios/*/inventario", "/api/espacios/*/inventario/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/espacios", "/api/espacios/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/espacios").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PUT, "/api/espacios", "/api/espacios/**").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
