@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
+import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.ReservaConflictoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
@@ -50,7 +51,7 @@ public class ReservaService {
         Espacio espacio = espacioRepository.findById(request.getEspacioId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Espacio no encontrado"));
 
-        if (!"DISPONIBLE".equalsIgnoreCase(espacio.getEstado())) {
+        if (espacio.getEstado() != EstadoEspacio.DISPONIBLE) {
             throw new SolicitudReservaInvalidaException("espacioId",
                     "El espacio no se encuentra disponible para reservar");
         }

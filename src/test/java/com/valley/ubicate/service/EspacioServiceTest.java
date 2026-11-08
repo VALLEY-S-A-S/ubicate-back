@@ -29,6 +29,7 @@ import org.springframework.data.domain.Pageable;
 import com.valley.ubicate.dto.EspacioRequest;
 import com.valley.ubicate.dto.EspacioResponse;
 import com.valley.ubicate.dto.PageResponse;
+import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.AdminSinSedeException;
 import com.valley.ubicate.exception.EspacioDuplicadoException;
 import com.valley.ubicate.exception.EspacioEnUsoException;
@@ -253,7 +254,7 @@ class EspacioServiceTest {
         assertThat(guardado.getPiso()).isNull();
         assertThat(guardado.getCodigo()).isEqualTo("CANCHA-1");
         assertThat(guardado.getNombre()).isEqualTo("Cancha principal");
-        assertThat(guardado.getEstado()).isEqualTo("DISPONIBLE");
+        assertThat(guardado.getEstado()).isEqualTo(EstadoEspacio.DISPONIBLE);
         assertThat(guardado.getSede().getId()).isEqualTo(2);
         verify(pisoRepository, never()).insertarSiNoExiste(any(), any());
     }
@@ -663,7 +664,7 @@ class EspacioServiceTest {
                 .piso(piso)
                 .codigo("SAL-" + id)
                 .nombre("Salón " + id)
-                .estado("DISPONIBLE")
+                .estado(EstadoEspacio.DISPONIBLE)
                 .build();
     }
 
@@ -703,7 +704,7 @@ class EspacioServiceTest {
                 .piso(piso)
                 .codigo("SAL-101")
                 .nombre("Salon 101")
-                .estado("ACTIVO")
+                .estado(EstadoEspacio.DISPONIBLE)
                 .build();
     }
 }
