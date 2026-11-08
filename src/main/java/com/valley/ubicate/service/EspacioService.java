@@ -79,7 +79,10 @@ public class EspacioService {
             LocalDateTime inicio, LocalDateTime fin, Pageable pageable) {
         Integer idSedeResuelta = sedeService.resolverSedeId(sedeId);
         if (!espacioRepository.existsBySedeId(idSedeResuelta)) {
-            throw new RecursoNoEncontradoException("No hay espacios en el sistema");
+            // La sede no tiene espacios registrados: devolver pagina vacia (200)
+            // en lugar de 404, para que el panel muestre su estado vacio (HU-13 #9)
+            // y el boton de crear siga disponible.
+            return PageResponse.of(Page.<EspacioResponse>empty(pageable));
         }
         Page<EspacioResponse> page = espacioRepository
                 .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, q, pageable)
@@ -112,6 +115,7 @@ public class EspacioService {
                 .codigo(codigo)
                 .nombre(request.getNombre().trim())
                 .estado("DISPONIBLE")
+                .capacidad(request.getCapacidad())
                 .build();
 
         try {
@@ -143,6 +147,7 @@ public class EspacioService {
         espacio.setPiso(piso);
         espacio.setCodigo(codigo);
         espacio.setNombre(request.getNombre().trim());
+        espacio.setCapacidad(request.getCapacidad());
 
         try {
             espacio = espacioRepository.saveAndFlush(espacio);
@@ -270,7 +275,8 @@ public class EspacioService {
                 .sedeId(e.getSede().getId())
                 .sedeNombre(e.getSede().getNombre())
                 .tipoEspacioId(e.getTipoEspacio().getId())
-                .tipoEspacioNombre(e.getTipoEspacio().getNombre());
+                .tipoEspacioNombre(e.getTipoEspacio().getNombre())
+                .capacidad(e.getCapacidad());
         if (e.getPiso() != null) {
             b.pisoId(e.getPiso().getId())
                     .pisoNumero(e.getPiso().getNumero())
