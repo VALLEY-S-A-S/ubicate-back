@@ -12,6 +12,8 @@ import com.valley.ubicate.model.AsignacionEspacio;
 
 public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEspacio, Integer> {
 
+    boolean existsByFranjaId(Integer franjaId);
+
     //@esteban moreno
     //devuelve los ids de espacios con una asignacion academica vigente en la
     //fecha consultada y cuya franja (dia de semana + hora) se solapa con el

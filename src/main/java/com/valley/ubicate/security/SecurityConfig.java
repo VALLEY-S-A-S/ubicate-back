@@ -107,6 +107,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/espacios/horario", "/api/espacios/horario/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
 
+                        //consultar las franjas pendientes y guardar asignaciones es exclusivo del panel administrativo
+                        .requestMatchers(HttpMethod.GET, "/api/franjas/pendientes")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.PUT, "/api/asignaciones")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+
                         .requestMatchers(HttpMethod.GET, "/api/espacios", "/api/espacios/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/espacios").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PUT, "/api/espacios", "/api/espacios/**").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))

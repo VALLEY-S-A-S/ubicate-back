@@ -20,6 +20,7 @@ import lombok.Setter;
 public class OcupacionHorarioResponse {
 
     private Integer id;
+    private Integer franjaId;
     private String tipo;
     private Integer diaSemana;
     private LocalTime horaInicio;
@@ -29,5 +30,6 @@ public class OcupacionHorarioResponse {
     private String asignaturaCodigo;
     private String grupoCodigo;
     private String docenteNombre;
+    private String programaNombre;
 
 }

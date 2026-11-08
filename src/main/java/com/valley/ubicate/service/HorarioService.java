@@ -319,6 +319,7 @@ public class HorarioService {
 
         return OcupacionHorarioResponse.builder()
                 .id(asignacion.getId())
+                .franjaId(franja.getId())
                 .tipo("ASIGNACION")
                 .diaSemana(franja.getDiaSemana())
                 .horaInicio(inicioEfectivo)
@@ -332,6 +333,9 @@ public class HorarioService {
                         : null)
                 .grupoCodigo(grupo.getCodigo())
                 .docenteNombre(grupo.getDocente() != null ? grupo.getDocente().getNombre() : null)
+                .programaNombre(grupo.getPrograma() != null
+                        ? grupo.getPrograma().getNombre()
+                        : null)
                 .build();
     }
 

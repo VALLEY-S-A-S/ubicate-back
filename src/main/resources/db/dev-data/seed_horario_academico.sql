@@ -114,7 +114,13 @@ FROM (VALUES
     ('GRP-REDES-2026-2',  5, '14:00', '16:00'),
     -- Fundamentos de Redes (Jhon Edwin)
     ('GRP-FREDES-2026-2', 1, '14:00', '16:00'),
-    ('GRP-FREDES-2026-2', 3, '16:00', '18:00')
+    ('GRP-FREDES-2026-2', 3, '16:00', '18:00'),
+    -- Franjas adicionales SIN asignacion de espacio para probar el panel de
+    -- pendientes del modulo de asignaciones.
+    ('GRP-POO-2026-2',    2, '14:00', '16:00'),
+    ('GRP-DOCINF-2026-2', 4, '14:00', '16:00'),
+    ('GRP-ALG-2026-2',    5, '07:00', '09:00'),
+    ('GRP-CALC-2026-2',   6, '09:00', '11:00')
 ) AS v(grupo_codigo, dia_semana, hora_inicio, hora_fin)
 JOIN grupo g ON g.codigo = v.grupo_codigo
 WHERE NOT EXISTS (
