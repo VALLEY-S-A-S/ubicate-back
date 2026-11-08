@@ -6,7 +6,6 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.UsuarioRepository;
 
@@ -35,12 +34,16 @@ public class CustomUserDetailsService implements UserDetailsService{
         //buscamos por el correo y si no lo encuentra arroja excepcion
         Usuario u = usuarioRepository.findByCorreoInstitucional(correo)
         .orElseThrow(()-> new UsernameNotFoundException("usuario no encontrado: "+correo));
-        //patron builder para entregarle a springsecurity otros valores
-        //pero que funcione igual
+        return desdeUsuario(u);
+    }
+
+    // El login y el filtro JWT comparten la misma política sobre la cuenta leída.
+    public static UserDetails desdeUsuario(Usuario u) {
+        String rol = u.getRol() == null ? null : u.getRol().getNombre();
         return User.builder().username(u.getCorreoInstitucional())
         .password(u.getContraseniaHash())
-        .authorities("ROLE_"+ u.getRol().getNombre())
-        .disabled(u.getEstadoUsuario() != EstadoUsuario.VERIFICADO)
+        .authorities(rol == null ? new String[0] : new String[]{"ROLE_" + rol})
+        .disabled(!RolesUsuario.habilitado(u))
         .build();
     }
 

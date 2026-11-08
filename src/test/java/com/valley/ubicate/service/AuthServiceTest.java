@@ -51,12 +51,11 @@ class AuthServiceTest {
     @Mock UsuarioRepository usuarioRepository;
     @Mock JwtService jwtService;
     @Mock CorreoInstitucionalValidator correoInstitucionalValidator;
-    @Mock RolRepository rolRepository;
-    @Mock SedeRepository sedeRepository;
     @Mock PasswordEncoder passwordEncoder;
     @Mock TokenVerificacionRepository tokenVerificacionRepository;
     @Mock MatriculaRepository matriculaRepository;
     @Mock EmailService emailService;
+    @Mock AccountService accounts;
 
     @InjectMocks AuthService authService;
 
@@ -120,87 +119,15 @@ class AuthServiceTest {
     }
 
     @Test
-    void logout_ShouldIncrementTokenVersion_WhenUserExists() {
-        Usuario usuario = Usuario.builder()
-                .id(1)
-                .correoInstitucional("test@correounivalle.edu.co")
-                .tokenVersion(0)
-                .build();
-
-        when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
-                .thenReturn(Optional.of(usuario));
-
-        authService.logout(request.getCorreoInstitucional());
-
-        verify(usuarioRepository).save(usuario);
-        assertThat(usuario.getTokenVersion()).isEqualTo(1);
-    }
-
-    @Test
-    void registroExitoso_creaUsuarioPendienteVerificacion() {
-        RegisterRequest req = RegisterRequest.builder()
-                .nombre("Test")
-                .correoInstitucional("test@correounivalle.edu.co")
-                .contrasenia("Password1")
-                .build();
-        when(usuarioRepository.findByCorreoInstitucional(anyString())).thenReturn(Optional.empty());
-        when(rolRepository.findByNombre("ESTUDIANTE")).thenReturn(Optional.of(Rol.builder().id(1).nombre("ESTUDIANTE").build()));
-        when(sedeRepository.findByNombre("Cali")).thenReturn(Optional.of(Sede.builder().id(1).nombre("Cali").build()));
-        when(passwordEncoder.encode("Password1")).thenReturn("hash");
-        Usuario saved = Usuario.builder().id(10).correoInstitucional(req.getCorreoInstitucional()).build();
-        when(usuarioRepository.save(any(Usuario.class))).thenReturn(saved);
-
-        authService.register(req);
-
-        verify(usuarioRepository).save(any(Usuario.class));
-        verify(tokenVerificacionRepository).deleteAllByUsuario(any(Usuario.class));
-        verify(tokenVerificacionRepository).save(any(com.valley.ubicate.model.TokenVerificacion.class));
-        verify(emailService).sendVerificationEmail(any(Usuario.class), anyString());
-    }
-
-    @Test
-    void registroConCorreoDuplicado_lanza409() {
-        RegisterRequest req = RegisterRequest.builder()
-                .nombre("Test")
-                .correoInstitucional("test@correounivalle.edu.co")
-                .contrasenia("Password1")
-                .build();
-        when(usuarioRepository.findByCorreoInstitucional(anyString())).thenReturn(Optional.of(new Usuario()));
-        assertThatThrownBy(() -> authService.register(req))
-                .isInstanceOf(ResponseStatusException.class);
-    }
-
-    @Test
-    void registroConDominioInvalido_lanzaExcepcion() {
-        RegisterRequest req = RegisterRequest.builder()
-                .nombre("Test")
-                .correoInstitucional("test@gmail.com")
-                .contrasenia("Password1")
-                .build();
-        org.mockito.Mockito.doThrow(new com.valley.ubicate.exception.CorreoInstitucionalInvalidoException())
-                .when(correoInstitucionalValidator).validar(anyString());
-        assertThatThrownBy(() -> authService.register(req))
-                .isInstanceOf(com.valley.ubicate.exception.CorreoInstitucionalInvalidoException.class);
-    }
-
-    @Test
-    void registroConContraseniaDebil_lanzaExcepcionUnSoloMensaje() {
-        RegisterRequest req = RegisterRequest.builder()
-                .nombre("Test")
-                .correoInstitucional("test@correounivalle.edu.co")
-                .contrasenia("pass")
-                .build();
-        when(usuarioRepository.findByCorreoInstitucional(anyString())).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> authService.register(req))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("mayúscula")
-                .hasMessageContaining("número");
+    void logout_delegaIdentidadAutenticada() {
+        authService.logout("actor@correounivalle.edu.co", "test@correounivalle.edu.co");
+        verify(accounts).logout("actor@correounivalle.edu.co", "test@correounivalle.edu.co");
     }
 
     @Test
     void loginConCuentaPendienteYContraseniaCorrecta_lanzaCuentaNoVerificada() {
         Usuario usuario = usuarioDePrueba();
-        usuario.setEstadoUsuario(EstadoUsuario.PENDIENTE_VERIFICACION);
+        usuario.setEstadoUsuario(EstadoUsuario.CREADO);
         when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
                 .thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches(request.getContrasenia(), usuario.getContraseniaHash())).thenReturn(true);
@@ -212,7 +139,7 @@ class AuthServiceTest {
     @Test
     void loginConCuentaPendienteYContraseniaIncorrecta_lanzaInvalidCredentials() {
         Usuario usuario = usuarioDePrueba();
-        usuario.setEstadoUsuario(EstadoUsuario.PENDIENTE_VERIFICACION);
+        usuario.setEstadoUsuario(EstadoUsuario.CREADO);
         when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
                 .thenReturn(Optional.of(usuario));
         when(passwordEncoder.matches(request.getContrasenia(), usuario.getContraseniaHash())).thenReturn(false);

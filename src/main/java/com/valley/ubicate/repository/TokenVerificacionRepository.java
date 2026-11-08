@@ -10,8 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 public interface TokenVerificacionRepository extends JpaRepository<TokenVerificacion, Integer> {
 
     Optional<TokenVerificacion> findByTokenHash(String tokenHash);
+    @org.springframework.data.jpa.repository.Query("select t.usuario.id from TokenVerificacion t where t.tokenHash = :hash")
+    Optional<Integer> findPropietario(@org.springframework.data.repository.query.Param("hash") String hash);
+    java.util.List<TokenVerificacion> findByUsuarioIdAndUsadoEnIsNull(Integer usuarioId);
 
-    @Modifying
-    @Transactional
-    void deleteAllByUsuario(Usuario usuario);
+
 }

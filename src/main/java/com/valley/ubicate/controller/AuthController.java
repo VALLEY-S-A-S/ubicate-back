@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -44,19 +45,44 @@ public class AuthController {
         return ResponseEntity.ok(authService.login(request));
     }
 
+    @GetMapping("/me")
+    public ResponseEntity<com.valley.ubicate.dto.PerfilResponse> me(java.security.Principal principal) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(authService.me(principal.getName()));
+    }
+
     //@santiago montenegro
     //endpoint de logout, recibe el correo institucional y cierra la sesión
     //incrementando el tokenVersion, invalidando tokens JWT anteriores
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody LogoutRequest request) {
-        authService.logout(request.getCorreoInstitucional());
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody LogoutRequest request, java.security.Principal principal) {
+        authService.logout(principal.getName(), request.getCorreoInstitucional());
         return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
     }
 
+    @GetMapping("/bootstrap-status")
+    public ResponseEntity<Map<String, Boolean>> bootstrapStatus() {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(Map.of("requiresSetup", authService.requiresSetup()));
+    }
+
     @PostMapping("/register")
-    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request) {
-        authService.register(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Registro exitoso. Revisa tu correo para verificar tu cuenta."));
+    public ResponseEntity<Map<String, String>> register(@Valid @RequestBody RegisterRequest request,
+            @RequestHeader(value = "X-Bootstrap-Key", required = false) String bootstrapKey) {
+        authService.register(request, bootstrapKey);
+        return ResponseEntity.status(HttpStatus.CREATED).body(Map.of("message", "Administrador creado correctamente. Ya puedes iniciar sesión."));
+    }
+
+    @PostMapping("/activate")
+    public ResponseEntity<Map<String,String>> activate(@Valid @RequestBody com.valley.ubicate.dto.ActivateRequest request) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(authService.activate(request));
+    }
+
+    @PostMapping("/activation-info")
+    public ResponseEntity<com.valley.ubicate.dto.ActivationInfoResponse> activationInfo(
+            @Valid @RequestBody com.valley.ubicate.dto.ActivationInfoRequest request) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(authService.activationInfo(request.getToken()));
     }
 
     @GetMapping("/verify")
