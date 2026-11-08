@@ -29,6 +29,7 @@ public class EspacioResponse {
     private Integer pisoNumero;
     private Integer bloqueId;
     private String bloqueNombre;
+    private Integer capacidad;
 
     //@esteban moreno
     //indica si el espacio esta libre en el rango consultado (solo se puebla

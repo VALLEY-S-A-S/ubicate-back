@@ -37,4 +37,7 @@ public class EspacioRequest {
     @JsonDeserialize(using = PisoDeserializer.class)
     private Integer piso;
 
+    @Min(value = 1, message = "La capacidad debe ser mayor que 0")
+    private Integer capacidad;
+
 }

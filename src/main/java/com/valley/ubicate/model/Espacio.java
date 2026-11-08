@@ -37,4 +37,7 @@ public class Espacio {
 
     @Column(name = "estado")
     private String estado; // TODO: convertir a enum cuando se definan los valores
+
+    @Column(name = "capacidad")
+    private Integer capacidad;
 }

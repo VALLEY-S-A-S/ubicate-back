@@ -19,4 +19,14 @@ public class CategoriaElemento {
 
     @Column(name = "nombre", unique = true, nullable = false)
     private String nombre;
+
+    @Column(name = "color")
+    private String color;
+
+    @Column(name = "icono")
+    private String icono;
+
+    @Column(name = "activo", nullable = false)
+    @Builder.Default
+    private Boolean activo = true;
 }
