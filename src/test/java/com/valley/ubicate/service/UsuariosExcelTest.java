@@ -18,7 +18,13 @@ class UsuariosExcelTest {
     }
     static void fila(XSSFWorkbook libro, int numero, String nombre, String correo, String rol) {
         var row = libro.getSheetAt(0).createRow(numero);
-        row.createCell(0).setCellValue(nombre); row.createCell(1).setCellValue(correo); row.createCell(2).setCellValue(rol);
+        if (nombre.isBlank() && correo.isBlank() && rol.isBlank()) return;
+        row.createCell(0).setCellValue(numero);
+        row.createCell(1).setCellValue("001234");
+        row.createCell(2).setCellValue("Apellido");
+        row.createCell(3).setCellValue(nombre);
+        row.createCell(4).setCellValue(rol.equals("PROFESOR") || rol.equals("Profesor") ? "DOCENTE" : rol.equals("OPERARIO") ? "OPS" : rol);
+        row.createCell(5).setCellValue(correo);
     }
     MockMultipartFile archivo(byte[] bytes) { return new MockMultipartFile("archivo", "usuarios.xlsx", "application/octet-stream", bytes); }
     @Test void plantillaConCabeceraSinUsuarios() {
@@ -27,15 +33,15 @@ class UsuariosExcelTest {
     }
     @Test void normalizaAliasYCorreoConservandoNumeroFila() throws Exception {
         var bytes = libro(l -> {
-            fila(l, 1, "  Alejandro  ", "  ALEJO@correounivalle.edu.co  ", "administrador");
+            fila(l, 1, "  Alejandro  ", "  ALEJO@correounivalle.edu.co  ", "estudiante");
             fila(l, 3, "Docente", "doc@correounivalle.edu.co", "Profesor");
             fila(l, 5, "", "", "");
         });
         var filas = excel.leer(archivo(bytes));
         assertThat(filas).hasSize(2);
-        assertThat(filas.getFirst().nombre()).isEqualTo("Alejandro");
+        assertThat(filas.getFirst().nombre()).isEqualTo("Alejandro Apellido");
         assertThat(filas.getFirst().correoInstitucional()).isEqualTo("alejo@correounivalle.edu.co");
-        assertThat(filas.getFirst().rol()).isEqualTo("ADMIN");
+        assertThat(filas.getFirst().rol()).isEqualTo("ESTUDIANTE");
         assertThat(filas.getLast().rol()).isEqualTo("DOCENTE");
         assertThat(filas.getLast().fila()).isEqualTo(4);
     }
@@ -49,7 +55,7 @@ class UsuariosExcelTest {
         assertThatThrownBy(() -> excel.leer(archivo(bytes)))
                 .isInstanceOfSatisfying(ImportacionInvalidaException.class, e -> {
                     assertThat(e.getErrores()).extracting(x -> x.fila()).contains(3, 4, 5);
-                    assertThat(e.getErrores()).extracting(x -> x.campo()).contains("rol", "nombre", "correoInstitucional");
+                    assertThat(e.getErrores()).extracting(x -> x.campo()).contains("CARGO", "NOMBRE", "correoInstitucional");
                 });
     }
     @Test void rechazaFormulasInclusoSiResultadoPareceTexto() throws Exception {
@@ -59,8 +65,8 @@ class UsuariosExcelTest {
     @Test void rechazaColumnasExtraCabecerasModificadasYSegundaHoja() throws Exception {
         for (Edicion edicion : java.util.List.<Edicion>of(
                 l -> l.createSheet("Otra"),
-                l -> l.getSheetAt(0).getRow(0).getCell(0).setCellValue("Nombre"),
-                l -> { fila(l, 1, "A", "a@correounivalle.edu.co", "ADMIN"); l.getSheetAt(0).getRow(1).createCell(3).setCellValue("extra"); })) {
+                l -> l.getSheetAt(0).getRow(0).getCell(0).setCellValue("Columna incorrecta"),
+                l -> { fila(l, 1, "A", "a@correounivalle.edu.co", "ADMIN"); l.getSheetAt(0).getRow(1).createCell(6).setCellValue("extra"); })) {
             assertThatThrownBy(() -> excel.leer(archivo(libro(edicion)))).isInstanceOf(ImportacionInvalidaException.class);
         }
     }
@@ -82,5 +88,46 @@ class UsuariosExcelTest {
         }
         assertThatThrownBy(() -> excel.leer(archivo(out.toByteArray())))
                 .isInstanceOfSatisfying(ImportacionInvalidaException.class, e -> assertThat(e.getErrores().getFirst().mensaje()).contains("descomprimido"));
+    }
+    @Test void importaOchoCargosYConservaIdentificacionYNombres() throws Exception {
+        var bytes = libro(l -> {
+            for (int i = 0; i < UsuariosExcel.CARGOS.size(); i++)
+                fila(l, i+1, "Nombre", "u"+i+"@correounivalle.edu.co", UsuariosExcel.CARGOS.get(i));
+        });
+        var filas = excel.leer(archivo(bytes));
+        assertThat(filas).hasSize(8);
+        for (var f : filas) {
+            assertThat(f.cedulaOCodigo()).isEqualTo("001234");
+            assertThat(f.nombres()).isEqualTo("Nombre");
+            assertThat(f.apellidos()).isEqualTo("Apellido");
+            assertThat(f.rol()).isEqualTo(java.util.Set.of("ESTUDIANTE", "DOCENTE").contains(f.cargo()) ? f.cargo() : "PERSONAL");
+        }
+    }
+    @Test void aceptaItemVacioIdentificacionEnteraYCargoConTilde() throws Exception {
+        var filas = excel.leer(archivo(libro(l -> {
+            fila(l,1,"Ana","ana@correounivalle.edu.co"," técnico ");
+            var row=l.getSheetAt(0).getRow(1);
+            row.getCell(0).setBlank(); row.getCell(1).setCellValue(1234567890d);
+        })));
+        assertThat(filas.getFirst().item()).isEmpty();
+        assertThat(filas.getFirst().cedulaOCodigo()).isEqualTo("1234567890");
+        assertThat(filas.getFirst().cargo()).isEqualTo("TECNICO");
+    }
+    @Test void rechazaIdentificacionNumericaInseguraYDatosObligatoriosAusentes() throws Exception {
+        for (double n : new double[]{-1, 1.5, 1e15}) {
+            var bytes=libro(l->{fila(l,1,"Ana","a@correounivalle.edu.co","DOCENTE");l.getSheetAt(0).getRow(1).getCell(1).setCellValue(n);});
+            assertThatThrownBy(()->excel.leer(archivo(bytes))).isInstanceOf(ImportacionInvalidaException.class);
+        }
+        for(int column=1;column<6;column++) {
+            final int c=column;
+            var bytes=libro(l->{fila(l,1,"Ana","a@correounivalle.edu.co","DOCENTE");l.getSheetAt(0).getRow(1).getCell(c).setBlank();});
+            assertThatThrownBy(()->excel.leer(archivo(bytes))).isInstanceOf(ImportacionInvalidaException.class);
+        }
+    }
+    @Test void rechazaPlantillaAnterior() throws Exception {
+        var bytes=libro(l->{var h=l.getSheetAt(0).getRow(0); for(int i=5;i>=3;i--)h.removeCell(h.getCell(i));
+            h.getCell(0).setCellValue("nombre");h.getCell(1).setCellValue("correoInstitucional");h.getCell(2).setCellValue("rol");});
+        assertThatThrownBy(()->excel.leer(archivo(bytes))).isInstanceOfSatisfying(ImportacionInvalidaException.class,
+            e->assertThat(e.getErrores().getFirst().mensaje()).contains("nueva plantilla"));
     }
 }

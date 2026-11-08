@@ -1,5 +1,30 @@
 # ubicate-back
 
+## Importación institucional (formato vigente)
+
+Rama de este cambio: `fix/importacion-institucional-back`.
+La plantilla anterior de tres columnas ya no se admite. Descargar la nueva
+plantilla desde el panel web y completar una sola hoja con estas columnas:
+
+`ITEM | CEDULA O CODIGO | APELLIDOS | NOMBRE | CARGO | CORREO INSTITUCIONAL`
+
+Los cinco datos personales son obligatorios; ITEM es opcional. Identificación
+se conserva como texto sin distinguir cédula de código. Usar texto para
+preservar ceros iniciales; se admiten enteros no negativos de hasta 15 dígitos.
+Los ocho cargos son ESTUDIANTE, AUXILIAR ADMINISTRATIVA, AUXILIAR DE SERVICIOS
+DE SALUD, AUXILIAR DE SERVICIOS GENERALES, PROFESIONAL, TECNICO, DOCENTE y OPS.
+Solo ESTUDIANTE y DOCENTE reciben permisos de reserva desde esta importación;
+los otros cargos usan el rol interno PERSONAL (consulta de espacios y perfil).
+El archivo nunca concede ADMIN. Los permisos de cuentas anteriores se conservan.
+
+Backend requiere V16 y expone nombres, apellidos, cedulaOCodigo y cargo en login,
+/me y detalle de importación. Web muestra los datos en el seguimiento; Android
+los conserva en almacenamiento cifrado y muestra cargo y «Cédula o código».
+Distribuir Android compatible con PERSONAL antes de activar personal: las
+versiones anteriores rechazan ese rol. No inferir datos faltantes de cuentas
+históricas; en móvil el código anterior sirve de respaldo visual.
+
+
 Backend de Ubicate - Spring Boot 3 + JPA + PostgreSQL
 
 ## Requisitos previos
@@ -275,8 +300,8 @@ reintentar sus importaciones; los de otra sede reciben 404.
 | POST | `/api/admin/usuarios/importaciones/{id}/reintentar-correos` | 202 `{encolados}` |
 
 El Excel debe tener una sola hoja y las columnas exactas, en este orden:
-`nombre`, `correoInstitucional`, `rol`. Se admiten ADMIN, ESTUDIANTE, DOCENTE,
-LOGISTICA y OPERARIO; PROFESOR equivale a DOCENTE y ADMINISTRADOR a ADMIN.
+`ITEM`, `CEDULA O CODIGO`, `APELLIDOS`, `NOMBRE`, `CARGO`, `CORREO INSTITUCIONAL`.
+Se admiten exclusivamente los ocho cargos descritos al inicio de este documento.
 Los roles no distinguen mayúsculas y los correos se guardan en minúsculas,
 sin espacios iniciales/finales. Nombre y correo admiten hasta 150 caracteres.
 Las filas completamente vacías se ignoran conservando la numeración de Excel.

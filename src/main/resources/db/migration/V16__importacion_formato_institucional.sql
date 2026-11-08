@@ -1,0 +1,8 @@
+ALTER TABLE usuario
+ ADD COLUMN nombres VARCHAR(150),
+ ADD COLUMN apellidos VARCHAR(150),
+ ADD COLUMN cedula_o_codigo VARCHAR(50),
+ ADD COLUMN cargo VARCHAR(80);
+ALTER TABLE usuario ALTER COLUMN nombre TYPE VARCHAR(301);
+ALTER TABLE importacion_usuario_fila ADD COLUMN item_origen VARCHAR(50);
+INSERT INTO rol(nombre) VALUES ('PERSONAL') ON CONFLICT (nombre) DO NOTHING;
