@@ -8,7 +8,11 @@ import java.util.Set;
 public final class RolesUsuario {
     public static final Set<String> ADMINISTRACION = Set.of("ADMIN", "ADMINISTRADOR");
     public static final Set<String> RESERVAS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE");
-    public static final Set<String> CONOCIDOS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "LOGISTICA", "OPERARIO", "PERSONAL");
+    public static final Set<String> CONOCIDOS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "OPERARIO", "PERSONAL");
+    public static final Set<String> REPORTES_CREADORES = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "OPERARIO");
+    public static final Set<String> REPORTES_LECTURA = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "OPERARIO");
+    public static final Set<String> REPORTES_ATENCION = Set.of("ADMIN", "ADMINISTRADOR", "TECNICO", "OPERARIO");
+    public static final Set<String> REPORTES_PENDIENTES = Set.of("ADMIN", "ADMINISTRADOR", "TECNICO", "OPERARIO");
     private RolesUsuario() {}
 
     public static boolean conocido(String rol) { return rol != null && CONOCIDOS.contains(rol); }

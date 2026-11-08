@@ -49,7 +49,7 @@ class UsuariosExcelTest {
         var bytes = libro(l -> {
             fila(l, 1, "A", "a@correounivalle.edu.co", "ESTUDIANTE");
             fila(l, 2, "B", " A@CORREOUNIVALLE.EDU.CO ", "INVALIDO");
-            fila(l, 3, "", "a..b@correounivalle.edu.co", "LOGISTICA");
+            fila(l, 3, "", "a..b@correounivalle.edu.co", "TECNICO");
             fila(l, 4, "C", "c@gmail.com", "OPERARIO");
         });
         assertThatThrownBy(() -> excel.leer(archivo(bytes)))
@@ -100,7 +100,12 @@ class UsuariosExcelTest {
             assertThat(f.cedulaOCodigo()).isEqualTo("001234");
             assertThat(f.nombres()).isEqualTo("Nombre");
             assertThat(f.apellidos()).isEqualTo("Apellido");
-            assertThat(f.rol()).isEqualTo(java.util.Set.of("ESTUDIANTE", "DOCENTE").contains(f.cargo()) ? f.cargo() : "PERSONAL");
+            String esperado = switch (f.cargo()) {
+                case "ESTUDIANTE", "DOCENTE", "TECNICO" -> f.cargo();
+                case "OPS", "AUXILIAR DE SERVICIOS GENERALES" -> "OPERARIO";
+                default -> "PERSONAL";
+            };
+            assertThat(f.rol()).isEqualTo(esperado);
         }
     }
     @Test void aceptaItemVacioIdentificacionEnteraYCargoConTilde() throws Exception {

@@ -19,4 +19,8 @@ public class TipoAnomalia {
 
     @Column(name = "nombre", unique = true, nullable = false)
     private String nombre;
+
+    @Column(name = "requiere_elemento", nullable = false)
+    @Builder.Default
+    private Boolean requiereElemento = false;
 }

@@ -76,7 +76,13 @@ public class UsuariosExcel {
                     String nombre = valores[3] + " " + valores[2];
                     String correo = AccountService.normalizar(valores[5]);
                     String cargo = normalizar(valores[4]);
-                    String rol = cargo.equals("ESTUDIANTE") || cargo.equals("DOCENTE") ? cargo : "PERSONAL";
+                    String rol = switch (cargo) {
+                        case "ESTUDIANTE" -> "ESTUDIANTE";
+                        case "DOCENTE" -> "DOCENTE";
+                        case "TECNICO" -> "TECNICO";
+                        case "OPS", "AUXILIAR DE SERVICIOS GENERALES" -> "OPERARIO";
+                        default -> "PERSONAL";
+                    };
                     for (int i = 0; i < 5; i++) {
                         int max = i < 2 ? 50 : i == 4 ? 80 : 150;
                         if ((i != 0 && valores[i].isBlank()) || valores[i].length() > max)

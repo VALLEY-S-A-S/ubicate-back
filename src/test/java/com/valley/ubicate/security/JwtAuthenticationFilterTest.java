@@ -37,11 +37,11 @@ class JwtAuthenticationFilterTest {
         return captured.get();
     }
     @Test void autoridadesDeBdAunqueClaimConserveAdminYUnaSolaLectura() throws Exception {
-        String token = jwt.generateToken(user); user.setRol(Rol.builder().nombre("LOGISTICA").build());
+        String token = jwt.generateToken(user); user.setRol(Rol.builder().nombre("TECNICO").build());
         when(users.findByCorreoInstitucional(user.getCorreoInstitucional())).thenReturn(Optional.of(user));
         var auth = ejecutar(token);
         assertThat(auth.getName()).isEqualTo(user.getCorreoInstitucional());
-        assertThat(auth.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_LOGISTICA");
+        assertThat(auth.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_TECNICO");
         verify(users,times(1)).findByCorreoInstitucional(user.getCorreoInstitucional());
     }
     @Test void versionRevocadaNoAutentica() throws Exception {

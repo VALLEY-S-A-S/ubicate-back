@@ -1,8 +1,10 @@
 package com.valley.ubicate.security;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -32,14 +34,17 @@ public class SecurityConfig {
 
     private final CustomUserDetailsService userDetailsService;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
+    private final String allowedOrigins;
 
     //@esteban moreno
     //inyeccion de dependencias por constructor para usar la misma
     //instancia en toda la clase
     public SecurityConfig(CustomUserDetailsService userDetailsService,
-                          JwtAuthenticationFilter jwtAuthenticationFilter) {
+                          JwtAuthenticationFilter jwtAuthenticationFilter,
+                          @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}") String allowedOrigins) {
         this.userDetailsService = userDetailsService;
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
+        this.allowedOrigins = allowedOrigins;
     }
 
     //@esteban moreno
@@ -71,7 +76,10 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(List.of("http://localhost:5173"));
+        config.setAllowedOrigins(Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origen -> !origen.isEmpty())
+                .toList());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
@@ -114,6 +122,8 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/catalogo", "/api/catalogo/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/espacios/*/inventario")
+                        .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
                         .requestMatchers("/api/espacios/*/inventario", "/api/espacios/*/inventario/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/espacios", "/api/espacios/**").permitAll()
@@ -125,6 +135,23 @@ public class SecurityConfig {
                         .requestMatchers("/api/bloques", "/api/bloques/**").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/pisos", "/api/pisos/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/periodos-academicos", "/api/periodos-academicos/**").permitAll()
+                        // HU-33: reportes propios, atencion por sede y catalogo de anomalias.
+                        .requestMatchers(HttpMethod.GET, "/api/tipos-anomalia", "/api/tipos-anomalia/**")
+                        .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.POST, "/api/reportes")
+                        .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/reportes/mis-reportes")
+                        .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/reportes/pendientes")
+                        .hasAnyRole(RolesUsuario.REPORTES_PENDIENTES.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar")
+                        .hasAnyRole(RolesUsuario.REPORTES_ATENCION.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia")
+                        .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/reportes", "/api/reportes/*")
+                        .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
+                        .requestMatchers("/api/notificaciones", "/api/notificaciones/**")
+                        .hasAnyRole(RolesUsuario.REPORTES_ATENCION.toArray(String[]::new))
                         // @juan david - las reservas solo pueden ser creadas, consultadas o canceladas por usuarios institucionales con rol permitido
                         .requestMatchers("/api/reservas", "/api/reservas/**")
                         .hasAnyRole(RolesUsuario.RESERVAS.toArray(String[]::new))

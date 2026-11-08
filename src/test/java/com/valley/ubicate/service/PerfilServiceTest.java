@@ -23,7 +23,7 @@ class PerfilServiceTest {
                 .estadoUsuario(EstadoUsuario.VERIFICADO).rol(Rol.builder().nombre(rol).build())
                 .sede(Sede.builder().id(1).build()).codigoInstitucional("1234567").nombres("Ana").apellidos("Perez").cedulaOCodigo("001234").cargo("TECNICO").build();
     }
-    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","LOGISTICA","OPERARIO","PERSONAL"})
+    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","OPERARIO","PERSONAL"})
     void perfilDisponibleParaTodosLosRolesHabilitados(String rol) {
         when(users.findByCorreoInstitucional("test@correounivalle.edu.co")).thenReturn(Optional.of(usuario(rol)));
         when(matriculas.findProgramasByEstudianteId(7)).thenReturn(List.of("Ingeniería"));

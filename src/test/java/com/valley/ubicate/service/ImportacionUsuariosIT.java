@@ -55,7 +55,7 @@ class ImportacionUsuariosIT {
             assertThat(f.apellidos()).isEqualTo("Apellido");
             assertThat(f.cargo()).isIn("DOCENTE", "OPS");
         });
-        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","PERSONAL");
+        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","OPERARIO");
     }
     @Test void datosInvalidosYCorreoExistenteNoCreanNada() throws Exception {
         assertThatThrownBy(()->service.importar(admin,archivo("nuevo@correounivalle.edu.co","invalido@gmail.com"))).isInstanceOf(ImportacionInvalidaException.class);
