@@ -27,6 +27,13 @@ public class Reporte {
     private TipoAnomalia tipoAnomalia;
 
     @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "elemento_id")
+    private ElementoCatalogo elemento;
+
+    @Column(name = "elemento_nombre", length = 150)
+    private String elementoNombre;
+
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "reportado_por", nullable = false)
     private Usuario reportadoPor;
 

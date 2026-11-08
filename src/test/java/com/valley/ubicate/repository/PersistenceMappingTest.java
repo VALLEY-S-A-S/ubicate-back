@@ -35,6 +35,7 @@ class PersistenceMappingTest {
                 assertThat(repositories.getRepository(EnvioCorreoRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(ImportacionUsuarioFilaRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(ImportacionUsuarioRepository.class)).isNotNull();
+                assertThat(repositories.getRepository(ReporteRepository.class)).isNotNull();
             }
         } finally {
             StandardServiceRegistryBuilder.destroy(registry);

@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
+import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.repository.SedeRepository;
 
 @Service
@@ -22,16 +23,21 @@ public class SedeService {
         this.sedeDefaultNombre = sedeDefaultNombre;
     }
 
+    //@lady vidal
+    //resuelve la entidad sede completa para que otros servicios (por ejemplo
+    //el horario) puedan mostrar su nombre sin repetir la logica de busqueda
+    public Sede resolverSede(Integer sedeId) {
+        if (sedeId != null) {
+            return sedeRepository.findById(sedeId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Sede no encontrada"));
+        }
+        return sedeRepository.findByNombre(sedeDefaultNombre)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Sede por defecto no encontrada"));
+    }
+
     //@esteban moreno
     //resuelve la sede: si viene id lo valida, si no usa la sede por defecto
     public Integer resolverSedeId(Integer sedeId) {
-        if (sedeId != null) {
-            return sedeRepository.findById(sedeId)
-                    .orElseThrow(() -> new RecursoNoEncontradoException("Sede no encontrada"))
-                    .getId();
-        }
-        return sedeRepository.findByNombre(sedeDefaultNombre)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Sede por defecto no encontrada"))
-                .getId();
+        return resolverSede(sedeId).getId();
     }
 }

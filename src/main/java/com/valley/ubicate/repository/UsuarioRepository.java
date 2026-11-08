@@ -27,4 +27,16 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Query("select u from Usuario u where lower(trim(u.correoInstitucional)) = lower(trim(:correoInstitucional))")
     Optional<Usuario> findByCorreoInstitucional(@Param("correoInstitucional") String correoInstitucional);
 
+    @Query("""
+            select u from Usuario u
+            join u.rol r
+            where u.sede.id = :sedeId
+              and r.nombre in :roles
+              and u.id <> :excludeId
+              and u.notificacionesActivas = true
+            """)
+    java.util.List<Usuario> findNotificables(@Param("sedeId") Integer sedeId,
+            @Param("roles") java.util.Collection<String> roles,
+            @Param("excludeId") Integer excludeId);
+
 }

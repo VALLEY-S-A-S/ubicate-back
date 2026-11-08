@@ -25,8 +25,12 @@ public class Usuario {
     @JoinColumn(name = "sede_id", nullable = false)
     private Sede sede;
 
-    @Column(name = "nombre", nullable = false)
+    @Column(name = "nombre", nullable = false, length = 301)
     private String nombre;
+    @Column(length = 150) private String nombres;
+    @Column(length = 150) private String apellidos;
+    @Column(name = "cedula_o_codigo", length = 50) private String cedulaOCodigo;
+    @Column(length = 80) private String cargo;
 
     @Column(name = "correo_institucional", unique = true, nullable = false)
     private String correoInstitucional;

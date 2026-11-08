@@ -60,11 +60,15 @@ class AutorizacionIT {
         byte[] bytes;
         try(var libro=new XSSFWorkbook();var out=new ByteArrayOutputStream()) {
             var hoja=libro.createSheet("Usuarios");var header=hoja.createRow(0);
-            String[] campos={"nombre","correoInstitucional","rol"};
-            for(int i=0;i<3;i++) header.createCell(i).setCellValue(campos[i]);
+            String[] campos={"ITEM","CEDULA O CODIGO","APELLIDOS","NOMBRE","CARGO","CORREO INSTITUCIONAL"};
+            for(int i=0;i<6;i++) header.createCell(i).setCellValue(campos[i]);
             for(int i=0;i<roles.length;i++) {
-                var fila=hoja.createRow(i+1);fila.createCell(0).setCellValue("Usuario "+roles[i]);
-                fila.createCell(1).setCellValue(correo(roles[i]));fila.createCell(2).setCellValue(roles[i]);
+                String cargo = switch (roles[i]) {
+                    case "PERSONAL" -> "AUXILIAR ADMINISTRATIVA";
+                    case "OPERARIO" -> "OPS";
+                    default -> roles[i];
+                };
+                UsuariosExcelTest.fila(libro,i+1,"Usuario "+roles[i],correo(roles[i]),cargo);
             }
             libro.write(out);bytes=out.toByteArray();
         }
@@ -75,8 +79,8 @@ class AutorizacionIT {
     }
     String correo(String rol) { return rol.toLowerCase(Locale.ROOT)+"@correounivalle.edu.co"; }
     @Test void flujoCompletoImportacionActivacionLoginYPermisosPorRol() throws Exception {
-        String[] roles={"ADMIN","ESTUDIANTE","DOCENTE","LOGISTICA","OPERARIO"};
-        // El administrador importado usa otra dirección que la cuenta inicial.
+        String[] roles={"ESTUDIANTE","DOCENTE","TECNICO","OPERARIO","PERSONAL"};
+        // La cuenta bootstrap permanece fuera de las cuentas importadas.
         jdbc.update("update usuario set correo_institucional='bootstrap@correounivalle.edu.co' where correo_institucional=?",ADMIN);
         adminToken=login("bootstrap@correounivalle.edu.co");
         int lote=importar(roles);
@@ -101,9 +105,9 @@ class AutorizacionIT {
                     .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
                     .andExpect(jsonPath("$.rol").value(rol)).andExpect(jsonPath("$.correoInstitucional").value(correo))
                     .andExpect(jsonPath("$.contraseniaHash").doesNotExist());
-            boolean reserva=Set.of("ADMIN","ESTUDIANTE","DOCENTE").contains(rol);
+            boolean reserva=Set.of("ESTUDIANTE","DOCENTE").contains(rol);
             mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+token)).andExpect(status().is(reserva?200:403));
-            mvc.perform(get("/api/admin/usuarios/importaciones/"+lote).header("Authorization","Bearer "+token)).andExpect(status().is(rol.equals("ADMIN")?200:403));
+            mvc.perform(get("/api/admin/usuarios/importaciones/"+lote).header("Authorization","Bearer "+token)).andExpect(status().isForbidden());
             mvc.perform(get("/api/espacios").header("Authorization","Bearer "+token)).andExpect(status().isOk());
         }
         mvc.perform(get("/api/auth/bootstrap-status")).andExpect(jsonPath("$.requiresSetup").value(false));
@@ -111,8 +115,8 @@ class AutorizacionIT {
         verify(smtp,times(5)).send(any(MimeMessage.class));
     }
     @Test void rolActualDeBdSeImponeALaClaimSinReemitirToken() throws Exception {
-        jdbc.update("update usuario set rol_id=(select id from rol where nombre='LOGISTICA') where correo_institucional=?",ADMIN);
-        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andExpect(jsonPath("$.rol").value("LOGISTICA"));
+        jdbc.update("update usuario set rol_id=(select id from rol where nombre='TECNICO') where correo_institucional=?",ADMIN);
+        mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andExpect(jsonPath("$.rol").value("TECNICO"));
         mvc.perform(get("/api/admin/usuarios/plantilla").header("Authorization","Bearer "+adminToken)).andExpect(status().isForbidden());
         mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+adminToken)).andExpect(status().isForbidden());
         jdbc.update("update usuario set rol_id=(select id from rol where nombre='ESTUDIANTE') where correo_institucional=?",ADMIN);
@@ -158,8 +162,12 @@ class AutorizacionIT {
         var response=mvc.perform(get("/api/auth/me").param("correoInstitucional",correo("ESTUDIANTE")).param("id","999")
                 .header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andReturn().getResponse();
         var body=json.readTree(response.getContentAsString());var keys=new ArrayList<String>();body.fieldNames().forEachRemaining(keys::add);
-        assertThat(keys).containsExactlyInAnyOrder("id","nombre","correoInstitucional","rol","sedeId","codigoInstitucional","programa");
+        assertThat(keys).containsExactlyInAnyOrder("id","nombre","correoInstitucional","rol","sedeId","codigoInstitucional","programa",
+                "nombres","apellidos","cedulaOCodigo","cargo");
         assertThat(body.get("correoInstitucional").asText()).isEqualTo(ADMIN);
+        // El administrador bootstrap no tiene los datos de la persona importada.
+        for (String campo : List.of("nombres", "apellidos", "cedulaOCodigo", "cargo"))
+            assertThat(body.get(campo).isNull()).as(campo).isTrue();
     }
     @Test void administradorHistoricoConservaPermisosDeAdminYReservas() throws Exception {
         jdbc.update("insert into rol(nombre) values ('ADMINISTRADOR') on conflict (nombre) do nothing");

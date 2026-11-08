@@ -1,5 +1,7 @@
 package com.valley.ubicate.repository;
 
+import java.util.List;
+
 import com.valley.ubicate.model.Espacio;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +37,30 @@ public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
             @Param("bloqueId") Integer bloqueId,
             @Param("q") String q,
             Pageable pageable);
+
+    //@lady vidal
+    //consulta los espacios del horario con JOIN FETCH de tipo, piso y bloque
+    //para que el service no dispare una consulta extra por cada espacio (N+1).
+    //Los filtros son opcionales y se combinan con AND.
+    @Query("""
+            SELECT e FROM Espacio e
+            LEFT JOIN FETCH e.piso p
+            LEFT JOIN FETCH p.bloque b
+            JOIN FETCH e.tipoEspacio t
+            WHERE e.sede.id = :sedeId
+              AND (:tipoEspacioId IS NULL OR t.id = :tipoEspacioId)
+              AND (:pisoId IS NULL OR p.id = :pisoId)
+              AND (:bloqueId IS NULL OR b.id = :bloqueId)
+              AND (:q IS NULL
+                    OR LOWER(e.nombre) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%'))
+                    OR LOWER(e.codigo) LIKE LOWER(CONCAT('%', CAST(:q AS string), '%')))
+            """)
+    List<Espacio> filtrarEspaciosParaHorario(
+            @Param("sedeId") Integer sedeId,
+            @Param("tipoEspacioId") Integer tipoEspacioId,
+            @Param("pisoId") Integer pisoId,
+            @Param("bloqueId") Integer bloqueId,
+            @Param("q") String q);
 
     //@esteban moreno
     //indica si la sede tiene al menos un espacio, para distinguir 404 (sede

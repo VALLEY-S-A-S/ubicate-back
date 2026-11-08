@@ -12,6 +12,8 @@ import com.valley.ubicate.model.AsignacionEspacio;
 
 public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEspacio, Integer> {
 
+    boolean existsByFranjaId(Integer franjaId);
+
     //@esteban moreno
     //devuelve los ids de espacios con una asignacion academica vigente en la
     //fecha consultada y cuya franja (dia de semana + hora) se solapa con el
@@ -32,4 +34,38 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             @Param("diaSemana") Integer diaSemana,
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFin") LocalTime horaFin);
+
+    //@lady vidal
+    //trae las asignaciones academicas de la semana (lunes a sabado) junto con
+    //su espacio, franja, grupo, asignatura y docente en una sola consulta
+    //(JOIN FETCH) para dibujar el horario sin caer en el problema N+1.
+    //docente y asignatura son filtros opcionales por nombre/codigo.
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            JOIN FETCH a.espacio e
+            JOIN FETCH a.franja f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura asig
+            JOIN FETCH g.docente doc
+            WHERE e.id IN :ids
+              AND a.vigenteDesde <= :fechaFin
+              AND a.vigenteHasta >= :fechaInicio
+              AND f.diaSemana BETWEEN 1 AND 6
+              AND f.horaInicio < :horaFin
+              AND f.horaFin > :horaInicio
+              AND (:docente IS NULL
+                    OR LOWER(doc.nombre) LIKE LOWER(CONCAT('%', CAST(:docente AS string), '%')))
+              AND (:asignatura IS NULL
+                    OR LOWER(asig.nombre) LIKE LOWER(CONCAT('%', CAST(:asignatura AS string), '%'))
+                    OR LOWER(asig.codigo) LIKE LOWER(CONCAT('%', CAST(:asignatura AS string), '%')))
+            ORDER BY f.diaSemana ASC, f.horaInicio ASC
+            """)
+    List<AsignacionEspacio> findAsignacionesSemana(
+            @Param("ids") List<Integer> ids,
+            @Param("fechaInicio") LocalDate fechaInicio,
+            @Param("fechaFin") LocalDate fechaFin,
+            @Param("horaInicio") LocalTime horaInicio,
+            @Param("horaFin") LocalTime horaFin,
+            @Param("docente") String docente,
+            @Param("asignatura") String asignatura);
 }

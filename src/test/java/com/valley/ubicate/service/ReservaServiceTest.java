@@ -23,6 +23,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
+import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.ReservaConflictoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
@@ -341,7 +342,7 @@ class ReservaServiceTest {
                 .tipoEspacio(tipo)
                 .codigo("301")
                 .nombre("Salón 301")
-                .estado(estado)
+                .estado(EstadoEspacio.valueOf(estado))
                 .build();
     }
 
