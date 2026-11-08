@@ -50,7 +50,12 @@ class ImportacionUsuariosIT {
         assertThat(jdbc.queryForObject("select count(*) from usuario u join usuario a on a.correo_institucional=? where u.requiere_definir_contrasenia and u.estado_usuario='CREADO' and u.token_version=0 and u.sede_id=a.sede_id and u.contrasenia_hash like '$2%'",Integer.class,admin)).isEqualTo(2);
         var detalle=service.detalle(admin,creada.id());
         assertThat(detalle.correos().get("PENDIENTE")).isEqualTo(2L);
-        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","OPERARIO");
+        assertThat(detalle.filas()).allSatisfy(f -> {
+            assertThat(f.cedulaOCodigo()).isEqualTo("001234");
+            assertThat(f.apellidos()).isEqualTo("Apellido");
+            assertThat(f.cargo()).isIn("DOCENTE", "OPS");
+        });
+        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","PERSONAL");
     }
     @Test void datosInvalidosYCorreoExistenteNoCreanNada() throws Exception {
         assertThatThrownBy(()->service.importar(admin,archivo("nuevo@correounivalle.edu.co","invalido@gmail.com"))).isInstanceOf(ImportacionInvalidaException.class);

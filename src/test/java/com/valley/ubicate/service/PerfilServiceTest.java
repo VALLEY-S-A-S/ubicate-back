@@ -21,13 +21,14 @@ class PerfilServiceTest {
     Usuario usuario(String rol) {
         return Usuario.builder().id(7).nombre("Usuario").correoInstitucional("test@correounivalle.edu.co")
                 .estadoUsuario(EstadoUsuario.VERIFICADO).rol(Rol.builder().nombre(rol).build())
-                .sede(Sede.builder().id(1).build()).codigoInstitucional("1234567").build();
+                .sede(Sede.builder().id(1).build()).codigoInstitucional("1234567").nombres("Ana").apellidos("Perez").cedulaOCodigo("001234").cargo("TECNICO").build();
     }
-    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","LOGISTICA","OPERARIO"})
+    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","LOGISTICA","OPERARIO","PERSONAL"})
     void perfilDisponibleParaTodosLosRolesHabilitados(String rol) {
         when(users.findByCorreoInstitucional("test@correounivalle.edu.co")).thenReturn(Optional.of(usuario(rol)));
         when(matriculas.findProgramasByEstudianteId(7)).thenReturn(List.of("Ingeniería"));
         var perfil=service.me(" TEST@CORREOUNIVALLE.EDU.CO ");
+        assertThat(perfil.cedulaOCodigo()).isEqualTo("001234"); assertThat(perfil.cargo()).isEqualTo("TECNICO");
         assertThat(perfil.id()).isEqualTo(7); assertThat(perfil.rol()).isEqualTo(rol);
         assertThat(perfil.programa()).isEqualTo("Ingeniería");assertThat(perfil.sedeId()).isEqualTo(1);
     }

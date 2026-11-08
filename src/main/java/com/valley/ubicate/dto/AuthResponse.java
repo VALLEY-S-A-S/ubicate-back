@@ -26,5 +26,9 @@ public class AuthResponse {
     private Integer sedeId;
     private String codigoInstitucional;
     private String programa;
+    private String nombres;
+    private String apellidos;
+    private String cedulaOCodigo;
+    private String cargo;
 
 }

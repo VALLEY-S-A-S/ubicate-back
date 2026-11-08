@@ -64,12 +64,12 @@ public class ImportacionUsuariosService {
         // Orden estable para evitar deadlocks entre archivos solapados en distinto orden.
         for (var dato : datos.stream().sorted(Comparator.comparing(FilaExcel::correoInstitucional)).toList()) {
             // Nunca enviar ni conservar la contraseña aleatoria en texto plano.
-            var usuario = usuarios.save(Usuario.builder().nombre(dato.nombre()).correoInstitucional(dato.correoInstitucional())
+            var usuario = usuarios.save(Usuario.builder().nombre(dato.nombre()).nombres(dato.nombres()).apellidos(dato.apellidos()).cedulaOCodigo(dato.cedulaOCodigo()).cargo(dato.cargo()).correoInstitucional(dato.correoInstitucional())
                     .rol(rolesPorNombre.get(dato.rol())).sede(admin.getSede())
                     .contraseniaHash(encoder.encode(UUID.randomUUID().toString()))
                     .estadoUsuario(EstadoUsuario.CREADO).requiereDefinirContrasenia(true)
                     .tokenVersion(0).notificacionesActivas(true).build());
-            var fila = filas.save(ImportacionUsuarioFila.builder().importacion(lote).numeroFila(dato.fila()).usuario(usuario).build());
+            var fila = filas.save(ImportacionUsuarioFila.builder().importacion(lote).numeroFila(dato.fila()).itemOrigen(dato.item().isBlank() ? null : dato.item()).usuario(usuario).build());
             correos.save(tarea(usuario, fila, now));
         }
         // Forzar también las restricciones diferidas por Hibernate antes de responder.
@@ -95,7 +95,7 @@ public class ImportacionUsuariosService {
             var estado = correo == null ? "SIN_ENVIO" : correo.getEstado();
             estados.merge(estado, 1L, Long::sum);
             resultados.add(new FilaResultado(fila.getNumeroFila(), u.getId(), u.getNombre(), u.getCorreoInstitucional(),
-                    u.getRol().getNombre(), u.getEstadoUsuario().name(), estado, correo == null ? 0 : correo.getIntentos()));
+                    u.getRol().getNombre(), u.getEstadoUsuario().name(), estado, correo == null ? 0 : correo.getIntentos(), fila.getItemOrigen(), u.getNombres(), u.getApellidos(), u.getCedulaOCodigo(), u.getCargo()));
         }
         return new Detalle(lote.getId(), lote.getSede().getId(), lote.getCreadaEn(), lote.getTotalUsuarios(), estados, resultados);
     }

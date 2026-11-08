@@ -33,9 +33,9 @@ class PermisosHttpTest {
     @Test void perfilSinAutenticacion401() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());verifyNoInteractions(auth);
     }
-    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","LOGISTICA","OPERARIO"})
+    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","LOGISTICA","OPERARIO","PERSONAL"})
     void perfilSoloDelPrincipalSinSecretos(String rol) throws Exception {
-        when(auth.me(CORREO)).thenReturn(new PerfilResponse(7,"Usuario",CORREO,rol,1,null,null));
+        when(auth.me(CORREO)).thenReturn(new PerfilResponse(7,"Usuario",CORREO,rol,1,null,null,null,null,null,null));
         mvc.perform(get("/api/auth/me").param("id","999").param("correoInstitucional","otro@correounivalle.edu.co").with(user(CORREO).roles(rol)))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
                 .andExpect(jsonPath("$.id").value(7)).andExpect(jsonPath("$.rol").value(rol))
@@ -43,7 +43,7 @@ class PermisosHttpTest {
                 .andExpect(jsonPath("$.tokenVersion").doesNotExist());
         verify(auth).me(CORREO);
     }
-    @ParameterizedTest @ValueSource(strings={"LOGISTICA","OPERARIO"})
+    @ParameterizedTest @ValueSource(strings={"LOGISTICA","OPERARIO","PERSONAL"})
     void personalOperativoNoUsaNingunaOperacionDeReservas(String rol) throws Exception {
         var actor=user(CORREO).roles(rol);
         mvc.perform(get("/api/reservas/mis-reservas").with(actor)).andExpect(status().isForbidden());

@@ -21,6 +21,7 @@ public class ImportacionUsuarioFila {
 
     @Column(name = "numero_fila", nullable = false)
     private int numeroFila;
+    @Column(name = "item_origen", length = 50) private String itemOrigen;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "usuario_id", nullable = false, unique = true)

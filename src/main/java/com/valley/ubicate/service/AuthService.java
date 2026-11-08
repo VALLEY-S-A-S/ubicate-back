@@ -147,7 +147,7 @@ public class AuthService {
                 .token(token)
                 .id(usuario.getId())
                 .correoInstitucional(usuario.getCorreoInstitucional())
-                .nombre(usuario.getNombre())
+                .nombre(usuario.getNombre()).nombres(usuario.getNombres()).apellidos(usuario.getApellidos()).cedulaOCodigo(usuario.getCedulaOCodigo()).cargo(usuario.getCargo())
                 .rol(usuario.getRol().getNombre())
                 .sedeId(usuario.getSede() != null ? usuario.getSede().getId() : null)
                 .codigoInstitucional(usuario.getCodigoInstitucional())
@@ -171,7 +171,7 @@ public class AuthService {
         return new com.valley.ubicate.dto.PerfilResponse(usuario.getId(), usuario.getNombre(),
                 usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
                 usuario.getSede() == null ? null : usuario.getSede().getId(),
-                usuario.getCodigoInstitucional(), obtenerPrograma(usuario.getId()));
+                usuario.getCodigoInstitucional(), obtenerPrograma(usuario.getId()), usuario.getNombres(), usuario.getApellidos(), usuario.getCedulaOCodigo(), usuario.getCargo());
     }
 
     public void logout(String actor, String correo) { accounts.logout(actor, correo); }
