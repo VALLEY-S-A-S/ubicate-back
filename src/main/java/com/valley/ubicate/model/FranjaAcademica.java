@@ -30,4 +30,7 @@ public class FranjaAcademica {
 
     @Column(name = "hora_fin", nullable = false)
     private LocalTime horaFin;
+
+    @Column(name = "franja")
+    private String franja;
 }

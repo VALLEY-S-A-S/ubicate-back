@@ -2,6 +2,7 @@ package com.valley.ubicate.repository;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -47,4 +48,7 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
             @Param("diaSemana") Integer diaSemana,
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFin") LocalTime horaFin);
+
+    Optional<FranjaAcademica> findByGrupoIdAndDiaSemanaAndHoraInicioAndHoraFin(
+            Integer grupoId, Integer diaSemana, LocalTime horaInicio, LocalTime horaFin);
 }

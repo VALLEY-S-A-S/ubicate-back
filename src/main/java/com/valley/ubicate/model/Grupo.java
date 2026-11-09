@@ -35,4 +35,19 @@ public class Grupo {
 
     @Column(name = "codigo", nullable = false)
     private String codigo;
+
+    @Column(name = "cupo")
+    private Integer cupo;
+
+    @Column(name = "jornada")
+    private String jornada;
+
+    @Column(name = "modalidad")
+    private String modalidad;
+
+    @Column(name = "semestre")
+    private Integer semestre;
+
+    @Column(name = "requiere_sala_sistemas", nullable = false)
+    private boolean requiereSalaSistemas;
 }
