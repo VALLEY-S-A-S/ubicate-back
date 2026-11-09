@@ -97,6 +97,80 @@ class FranjasExcelTest {
         assertThat(bytes).isNotEmpty();
     }
 
+    @Test
+    void leer_salonNumerico_loConvierteATexto() throws Exception {
+        var libro = new XSSFWorkbook();
+        var hoja = libro.createSheet("Franjas");
+        escribirCabecera(hoja);
+        var fila = hoja.createRow(1);
+        String[] datos = {"PALMIRA", "2135", "DIU", "4", "102129C", "X", "NO", "30", "NO",
+                "DIEGO MARIA ESCOBAR RIVERO", "JUE", "2:00:00 PM", "4:00:00 PM", "PM"};
+        for (int i = 0; i < datos.length; i++) fila.createCell(i).setCellValue(datos[i]);
+        fila.createCell(14).setCellValue(109);
+
+        var filas = excel.leer(comoArchivo(libro));
+
+        assertThat(filas).hasSize(1);
+        assertThat(filas.get(0).salon()).isEqualTo("109");
+    }
+
+    @Test
+    void leer_horaComoCeldaDeTiempo_loParsea() throws Exception {
+        var libro = new XSSFWorkbook();
+        var hoja = libro.createSheet("Franjas");
+        escribirCabecera(hoja);
+        var fila = hoja.createRow(1);
+        String[] datos = {"PALMIRA", "2135", "DIU", "4", "102129C", "X", "NO", "30", "NO",
+                "DIEGO MARIA ESCOBAR RIVERO", "JUE", null, null, "PM", "109"};
+        for (int i = 0; i < datos.length; i++)
+            if (datos[i] != null) fila.createCell(i).setCellValue(datos[i]);
+        var estilo = libro.createCellStyle();
+        estilo.setDataFormat(libro.createDataFormat().getFormat("h:mm:ss AM/PM"));
+        var celdaInicio = fila.createCell(11);
+        celdaInicio.setCellValue(java.time.LocalDateTime.of(2024, 1, 1, 14, 0));
+        celdaInicio.setCellStyle(estilo);
+        var celdaFin = fila.createCell(12);
+        celdaFin.setCellValue(java.time.LocalDateTime.of(2024, 1, 1, 16, 0));
+        celdaFin.setCellStyle(estilo);
+
+        var filas = excel.leer(comoArchivo(libro));
+
+        assertThat(filas).hasSize(1);
+        assertThat(filas.get(0).horaInicio()).hasHour(14).hasMinute(0);
+        assertThat(filas.get(0).horaFin()).hasHour(16);
+    }
+
+    @Test
+    void leer_variasHojas_usaLaQueTieneLaCabecera() throws Exception {
+        var libro = new XSSFWorkbook();
+        var otra = libro.createSheet("Resumen");
+        otra.createRow(0).createCell(0).setCellValue("Notas");
+        var hoja = libro.createSheet("Franjas");
+        escribirCabecera(hoja);
+        var fila = hoja.createRow(1);
+        String[] datos = {"PALMIRA", "2135", "DIU", "4", "102129C", "X", "NO", "30", "NO",
+                "DIEGO MARIA ESCOBAR RIVERO", "JUE", "2:00:00 PM", "4:00:00 PM", "PM", "109"};
+        for (int i = 0; i < datos.length; i++) fila.createCell(i).setCellValue(datos[i]);
+
+        var filas = excel.leer(comoArchivo(libro));
+
+        assertThat(filas).hasSize(1);
+        assertThat(filas.get(0).salon()).isEqualTo("109");
+    }
+
+    private void escribirCabecera(org.apache.poi.ss.usermodel.Sheet hoja) {
+        var cabecera = hoja.createRow(0);
+        for (int i = 0; i < CABECERAS.size(); i++) cabecera.createCell(i).setCellValue(CABECERAS.get(i));
+    }
+
+    private MockMultipartFile comoArchivo(XSSFWorkbook libro) throws Exception {
+        try (var out = new ByteArrayOutputStream()) {
+            libro.write(out);
+            libro.close();
+            return new MockMultipartFile("archivo", "franjas.xlsx", null, out.toByteArray());
+        }
+    }
+
     private MockMultipartFile archivo(String[][] filas) throws Exception {
         try (var libro = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
             var hoja = libro.createSheet("Franjas");
