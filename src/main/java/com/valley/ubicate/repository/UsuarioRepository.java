@@ -39,4 +39,12 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
             @Param("roles") java.util.Collection<String> roles,
             @Param("excludeId") Integer excludeId);
 
+    @Query("""
+            select u from Usuario u
+            join u.rol r
+            where r.nombre = :rol
+            order by u.id
+            """)
+    java.util.List<Usuario> findByRolNombre(@Param("rol") String rol);
+
 }

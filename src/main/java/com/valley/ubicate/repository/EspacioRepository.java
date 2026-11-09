@@ -69,5 +69,7 @@ public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
 
     boolean existsBySedeIdAndCodigo(Integer sedeId, String codigo);
 
+    java.util.Optional<Espacio> findBySedeIdAndCodigo(Integer sedeId, String codigo);
+
     boolean existsBySedeIdAndCodigoAndIdNot(Integer sedeId, String codigo, Integer id);
 }

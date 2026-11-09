@@ -117,6 +117,11 @@ public class SecurityConfig {
                         //consultar las franjas pendientes y guardar asignaciones es exclusivo del panel administrativo
                         .requestMatchers(HttpMethod.GET, "/api/franjas/pendientes")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        //importar la carga academica de franjas (excel) es exclusivo del panel administrativo
+                        .requestMatchers(HttpMethod.GET, "/api/franjas/plantilla")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.POST, "/api/franjas/importaciones")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PUT, "/api/asignaciones")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
 
