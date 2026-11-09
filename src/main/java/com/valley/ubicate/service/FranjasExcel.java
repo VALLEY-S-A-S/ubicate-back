@@ -20,6 +20,7 @@ import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellType;
 import org.apache.poi.ss.usermodel.DateUtil;
 import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
@@ -75,17 +76,10 @@ public class FranjasExcel {
             if (bytes.length > MAX_BYTES) throw error(0, "archivo", "El archivo supera 5 MiB.");
             validarZip(bytes);
             try (var libro = new XSSFWorkbook(new ByteArrayInputStream(bytes))) {
-                if (libro.getNumberOfSheets() != 1 || !libro.getExternalLinksTable().isEmpty())
-                    throw error(0, "archivo", "Se requiere un libro .xlsx de una hoja sin vínculos externos.");
-                var hoja = libro.getSheetAt(0);
-                var cabecera = hoja.getRow(0);
-                if (cabecera == null || cabecera.getLastCellNum() != CABECERAS.size()) throw cabeceraInvalida();
-                for (int i = 0; i < CABECERAS.size(); i++) {
-                    var celda = cabecera.getCell(i);
-                    if (celda == null || celda.getCellType() != CellType.STRING
-                            || !normalizar(CABECERAS.get(i)).equals(normalizar(celda.getStringCellValue())))
-                        throw cabeceraInvalida();
-                }
+                // Se aceptan libros con varias hojas y con vínculos externos (POI no
+                // descarga nada al leer): se usa la primera hoja con la cabecera válida.
+                var hoja = hojaValida(libro);
+                if (hoja == null) throw cabeceraInvalida();
                 var errores = new ArrayList<ErrorFila>();
                 var filas = new ArrayList<FilaFranja>();
                 for (var fila : hoja) {
@@ -105,6 +99,26 @@ public class FranjasExcel {
         }
     }
 
+    private Sheet hojaValida(XSSFWorkbook libro) {
+        for (int i = 0; i < libro.getNumberOfSheets(); i++) {
+            var hoja = libro.getSheetAt(i);
+            if (cabeceraValida(hoja)) return hoja;
+        }
+        return null;
+    }
+
+    private boolean cabeceraValida(Sheet hoja) {
+        var cabecera = hoja.getRow(0);
+        if (cabecera == null || cabecera.getLastCellNum() != CABECERAS.size()) return false;
+        for (int i = 0; i < CABECERAS.size(); i++) {
+            var celda = cabecera.getCell(i);
+            if (celda == null || celda.getCellType() != CellType.STRING
+                    || !normalizar(CABECERAS.get(i)).equals(normalizar(celda.getStringCellValue())))
+                return false;
+        }
+        return true;
+    }
+
     private FilaFranja parsearFila(Row fila, List<ErrorFila> errores) {
         int numero = fila.getRowNum() + 1;
         String sede = texto(fila.getCell(0), numero, "SEDE", errores);
@@ -121,7 +135,7 @@ public class FranjasExcel {
         LocalTime inicio = hora(fila.getCell(11), numero, "INICIO", errores);
         LocalTime fin = hora(fila.getCell(12), numero, "FINAL", errores);
         String franja = franja(fila.getCell(13), numero, errores);
-        String salon = texto(fila.getCell(14), numero, "SALON", errores);
+        String salon = identificacion(fila.getCell(14), numero, "SALON", errores);
 
         if (sede.isBlank()) errores.add(new ErrorFila(numero, "SEDE", "La sede es obligatoria."));
         if (plan.isBlank()) errores.add(new ErrorFila(numero, "PLAN", "El plan es obligatorio."));
@@ -249,6 +263,11 @@ public class FranjasExcel {
     }
 
     private LocalTime hora(Cell celda, int fila, String campo, List<ErrorFila> errores) {
+        if (!vacia(celda) && celda.getCellType() == CellType.NUMERIC) {
+            if (DateUtil.isCellDateFormatted(celda)) return celda.getLocalDateTimeCellValue().toLocalTime();
+            errores.add(new ErrorFila(fila, campo, "Hora inválida (formato 12h, ej. 2:00:00 PM)."));
+            return null;
+        }
         String valor = texto(celda, fila, campo, errores);
         if (valor.isBlank()) {
             errores.add(new ErrorFila(fila, campo, "La hora es obligatoria (ej. 2:00:00 PM)."));
