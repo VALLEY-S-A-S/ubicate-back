@@ -19,19 +19,23 @@ class HorarioReservaTest {
     @ParameterizedTest(name = "{0}-{1} valida={2}")
     @CsvSource({
             "07:00, 08:00, true",
+            "07:00, 18:00, true",
             "12:15, 13:15, true",
-            "12:15, 12:30, true",
-            "12:01, 13:00, true",
-            "13:01, 14:01, true",
-            "21:00, 22:00, true",
-            "12:15, 13:16, false",
-            "12:00, 13:01, false",
+            "12:01, 18:00, true",
+            "19:00, 21:00, true",
+            "19:30, 20:30, true",
+            "12:15, 13:16, true",
+            "17:00, 18:00, true",
+            "18:00, 19:00, false",
+            "17:00, 19:00, false",
+            "18:30, 20:00, false",
+            "19:00, 21:01, false",
             "12:15, 12:15, false",
             "13:00, 12:30, false",
             "06:59, 07:30, false",
             "21:30, 22:01, false"
     })
-    void validarFranja_respetaLimitesDeDuracionYHorario(String inicio, String fin, boolean valida) {
+    void validarFranja_respetaJornadaDiurnaYNocturna(String inicio, String fin, boolean valida) {
         LocalTime horaInicio = LocalTime.parse(inicio);
         LocalTime horaFin = LocalTime.parse(fin);
 

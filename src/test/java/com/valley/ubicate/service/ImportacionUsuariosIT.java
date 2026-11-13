@@ -3,6 +3,7 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.valley.ubicate.config.TestDatabaseResetConfig;
 import com.valley.ubicate.dto.ImportacionDtos.*;
 import com.valley.ubicate.exception.*;
 import com.valley.ubicate.repository.UsuarioRepository;
@@ -14,15 +15,18 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 
-@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","spring.datasource.url=jdbc:tc:postgresql:18:///ubicate_b4",
-    "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-    "spring.datasource.username=test","spring.datasource.password=test",
+@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","spring.datasource.url=${TEST_DB_URL_B4:jdbc:tc:postgresql:18:///ubicate_b4}",
+    "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.testcontainers.jdbc.ContainerDatabaseDriver}",
+    "spring.datasource.username=${TEST_DB_USERNAME:test}","spring.datasource.password=${TEST_DB_PASSWORD:test}",
+    "spring.flyway.clean-disabled=false",
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
+@Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class ImportacionUsuariosIT {
     @Autowired ImportacionUsuariosService service;

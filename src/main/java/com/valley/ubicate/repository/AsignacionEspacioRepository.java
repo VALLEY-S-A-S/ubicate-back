@@ -14,6 +14,22 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
 
     boolean existsByFranjaId(Integer franjaId);
 
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            JOIN FETCH a.franja f
+            JOIN FETCH a.espacio e
+            LEFT JOIN FETCH e.sede
+            LEFT JOIN FETCH e.piso p
+            LEFT JOIN FETCH p.bloque
+            WHERE a.vigenteDesde <= :fecha
+              AND a.vigenteHasta >= :fecha
+              AND f.diaSemana = :diaSemana
+            ORDER BY f.horaFin ASC
+            """)
+    List<AsignacionEspacio> findVigentesDelDia(
+            @Param("fecha") LocalDate fecha,
+            @Param("diaSemana") Integer diaSemana);
+
     //@esteban moreno
     //devuelve los ids de espacios con una asignacion academica vigente en la
     //fecha consultada y cuya franja (dia de semana + hora) se solapa con el

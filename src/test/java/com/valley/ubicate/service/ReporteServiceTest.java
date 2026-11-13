@@ -140,15 +140,41 @@ class ReporteServiceTest {
         LocalDateTime hasta = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
         when(usuarioRepository.findByCorreoInstitucional(TECNICO)).thenReturn(Optional.of(tecnico));
         when(reporteRepository.findAdministracion(eq(1), eq(null), eq(desde), eq(hasta),
+                eq(null), eq(null), eq(null), eq(null), eq(null), eq(null), eq(null),
                 eq(PageRequest.of(0, 20))))
                 .thenReturn(new PageImpl<>(List.of(reporte), PageRequest.of(0, 20), 1));
 
         PageResponse<ReporteResponse> response = reporteService.listarAdministracion(
-                TECNICO, null, null, null, 0, 20);
+                TECNICO, null, null, null, null, null, null, null, null, null, null, 0, 20);
 
         assertThat(response.getContent()).hasSize(1);
         assertThat(response.getContent().get(0).getEspacioNombre()).isEqualTo("Aula 101");
         verify(reporteRepository).findAdministracion(eq(1), eq(null), eq(desde), eq(hasta),
+                eq(null), eq(null), eq(null), eq(null), eq(null), eq(null), eq(null),
+                eq(PageRequest.of(0, 20)));
+    }
+
+    @Test
+    void filtraElHistorialPorUbicacionExacta() {
+        Sede sede = sede(1);
+        Usuario tecnico = usuario(2, "TECNICO", sede, TECNICO, "TEC-2");
+        Usuario estudiante = usuario(3, "ESTUDIANTE", sede, ESTUDIANTE, "2026001");
+        Reporte reporte = reporte(estudiante, null, sede);
+
+        LocalDateTime desde = LocalDateTime.of(1970, 1, 1, 0, 0);
+        LocalDateTime hasta = LocalDateTime.of(9999, 12, 31, 23, 59, 59);
+        when(usuarioRepository.findByCorreoInstitucional(TECNICO)).thenReturn(Optional.of(tecnico));
+        when(reporteRepository.findAdministracion(eq(1), eq(null), eq(desde), eq(hasta),
+                eq(null), eq(null), eq(null), eq(null), eq(10), eq(2), eq(3),
+                eq(PageRequest.of(0, 20))))
+                .thenReturn(new PageImpl<>(List.of(reporte), PageRequest.of(0, 20), 1));
+
+        PageResponse<ReporteResponse> response = reporteService.listarAdministracion(
+                TECNICO, null, null, null, null, null, null, null, 10, 2, 3, 0, 20);
+
+        assertThat(response.getContent()).hasSize(1);
+        verify(reporteRepository).findAdministracion(eq(1), eq(null), eq(desde), eq(hasta),
+                eq(null), eq(null), eq(null), eq(null), eq(10), eq(2), eq(3),
                 eq(PageRequest.of(0, 20)));
     }
 

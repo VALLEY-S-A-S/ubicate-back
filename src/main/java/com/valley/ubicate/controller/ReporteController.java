@@ -66,13 +66,21 @@ public class ReporteController {
             @RequestParam(required = false) String estado,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime hasta,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Integer tipoAnomaliaId,
+            @RequestParam(required = false) String rolReportante,
+            @RequestParam(required = false) String responsable,
+            @RequestParam(required = false) Integer espacioId,
+            @RequestParam(required = false) Integer bloqueId,
+            @RequestParam(required = false) Integer pisoId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             Authentication authentication) {
         int pagina = Math.max(0, page);
         int tamano = Math.max(1, Math.min(size, 100));
         return ResponseEntity.ok(reporteService.listarAdministracion(
-                authentication.getName(), estado, desde, hasta, pagina, tamano));
+                authentication.getName(), estado, desde, hasta, q, tipoAnomaliaId,
+                rolReportante, responsable, espacioId, bloqueId, pisoId, pagina, tamano));
     }
 
     @GetMapping("/{id}")

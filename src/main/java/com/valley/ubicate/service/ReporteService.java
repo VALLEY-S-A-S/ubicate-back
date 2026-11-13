@@ -174,7 +174,9 @@ public class ReporteService {
     @Transactional(readOnly = true)
     // Historial global de la sede para administradores y personal de atencion.
     public PageResponse<ReporteResponse> listarAdministracion(String correoUsuario, String estado,
-            LocalDateTime desde, LocalDateTime hasta, int page, int size) {
+            LocalDateTime desde, LocalDateTime hasta, String q, Integer tipoAnomaliaId,
+            String rolReportante, String responsable, Integer espacioId, Integer bloqueId,
+            Integer pisoId, int page, int size) {
         Usuario usuario = buscarUsuario(correoUsuario);
         validarRol(usuario, RolesUsuario.REPORTES_ATENCION);
         if (desde != null && hasta != null && desde.isAfter(hasta)) {
@@ -185,6 +187,8 @@ public class ReporteService {
         LocalDateTime hastaConsulta = hasta != null ? hasta : LocalDateTime.of(9999, 12, 31, 23, 59, 59);
         Page<ReporteResponse> resultado = reporteRepository
                 .findAdministracion(sedeId, normalizarEstado(estado), desdeConsulta, hastaConsulta,
+                        normalizarTexto(q), tipoAnomaliaId, normalizarRol(rolReportante),
+                        normalizarTexto(responsable), espacioId, bloqueId, pisoId,
                         PageRequest.of(page, size))
                 .map(this::toResponse);
         return PageResponse.of(resultado);
@@ -315,6 +319,25 @@ public class ReporteService {
         return normalizado;
     }
 
+    private String normalizarTexto(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return null;
+        }
+        return valor.trim();
+    }
+
+    private String normalizarRol(String rol) {
+        String normalizado = normalizarTexto(rol);
+        if (normalizado == null) {
+            return null;
+        }
+        normalizado = normalizado.toUpperCase(java.util.Locale.ROOT);
+        if (!RolesUsuario.CONOCIDOS.contains(normalizado)) {
+            throw new IllegalArgumentException("Rol de reportante inválido.");
+        }
+        return normalizado;
+    }
+
     private ReporteResponse toResponse(Reporte reporte) {
         Espacio espacio = reporte.getEspacio();
         Bloque bloque = espacio.getPiso() == null ? null : espacio.getPiso().getBloque();
@@ -339,6 +362,8 @@ public class ReporteService {
                 .creadoEn(reporte.getCreadoEn())
                 .reportadoPorId(reporte.getReportadoPor().getId())
                 .reportadoPorNombre(reporte.getReportadoPor().getNombre())
+                .reportadoPorCodigoInstitucional(reporte.getReportadoPor().getCodigoInstitucional())
+                .reportadoPorRol(rolDe(reporte.getReportadoPor()))
                 .completadoPorId(completadoPor == null ? null : completadoPor.getId())
                 .completadoPorNombre(completadoPor == null ? null : completadoPor.getNombre())
                 .completadoEn(reporte.getCompletadoEn())
@@ -351,6 +376,8 @@ public class ReporteService {
         if (!incluirDatosPersonales) {
             response.setReportadoPorId(null);
             response.setReportadoPorNombre(null);
+            response.setReportadoPorCodigoInstitucional(null);
+            response.setReportadoPorRol(null);
             response.setCompletadoPorId(null);
             response.setCompletadoPorNombre(null);
             return response;

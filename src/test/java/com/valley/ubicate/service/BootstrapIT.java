@@ -1,23 +1,27 @@
 package com.valley.ubicate.service;
 
 import static org.assertj.core.api.Assertions.*;
+import com.valley.ubicate.config.TestDatabaseResetConfig;
 import com.valley.ubicate.dto.*;
 import com.valley.ubicate.exception.BootstrapException;
 import java.util.concurrent.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 
 @SpringBootTest(properties = {
     "spring.config.import=", "app.mail-worker.enabled=false",
-    "spring.datasource.url=jdbc:tc:postgresql:18:///ubicate_b2",
-    "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-    "spring.datasource.username=test", "spring.datasource.password=test",
+    "spring.datasource.url=${TEST_DB_URL_B2:jdbc:tc:postgresql:18:///ubicate_b2}",
+    "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.testcontainers.jdbc.ContainerDatabaseDriver}",
+    "spring.datasource.username=${TEST_DB_USERNAME:test}", "spring.datasource.password=${TEST_DB_PASSWORD:test}",
+    "spring.flyway.clean-disabled=false",
     "jwt.secret=clave-de-prueba-jwt-no-utilizar-en-produccion",
     "app.bootstrap-key=clave-de-prueba-bootstrap", "ubicate.sede-default=Palmira"
 })
+@Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class BootstrapIT {
     @Autowired BootstrapService bootstrap;

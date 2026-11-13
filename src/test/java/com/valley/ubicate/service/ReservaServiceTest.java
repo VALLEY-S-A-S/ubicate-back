@@ -56,6 +56,12 @@ class ReservaServiceTest {
     @Mock
     private PeriodoAcademicoService periodoAcademicoService;
 
+    @Mock
+    private ReservaCorreoService reservaCorreoService;
+
+    @Mock
+    private AseoNotificacionService aseoNotificacionService;
+
     @InjectMocks
     private ReservaService reservaService;
 
@@ -83,6 +89,7 @@ class ReservaServiceTest {
         assertThat(response.getHoraInicio()).isEqualTo(LocalTime.of(8, 0));
         assertThat(response.getHoraFin()).isEqualTo(LocalTime.of(9, 0));
         assertThat(response.getEspacioNombre()).isEqualTo("Salón 301");
+        assertThat(response.getTipoEspacioNombre()).isEqualTo("Salón");
         assertThat(response.getBloqueNombre()).isEqualTo("Bloque A");
         assertThat(response.getPisoNumero()).isEqualTo(1);
         assertThat(response.getDescripcionEvento()).isEqualTo("Clase de prueba");
@@ -129,12 +136,26 @@ class ReservaServiceTest {
     }
 
     @Test
-    void crear_duracionMayorAUnaHora_lanza400() {
-        ReservaRequest request = request(LocalDate.now().plusDays(2), "07:00", "09:00");
+    void crear_duracionMayorAUnaHora_guarda() {
+        LocalDate fecha = LocalDate.now().plusDays(2);
+        Usuario usuario = usuario(1);
+        Espacio espacio = espacio(10, "DISPONIBLE");
 
-        assertThatThrownBy(() -> reservaService.crear(request, CORREO))
-                .isInstanceOf(SolicitudReservaInvalidaException.class)
-                .hasMessageContaining("1 hora");
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
+        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(false);
+        when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(false);
+        when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(invocation -> {
+            Reserva reserva = invocation.getArgument(0);
+            reserva.setId(5);
+            return reserva;
+        });
+
+        ReservaResponse response = reservaService.crear(request(fecha, "07:00", "09:00"), CORREO);
+
+        assertThat(response.getEstado()).isEqualTo("CONFIRMADA");
+        assertThat(response.getHoraInicio()).isEqualTo(LocalTime.of(7, 0));
+        assertThat(response.getHoraFin()).isEqualTo(LocalTime.of(9, 0));
     }
 
     @Test

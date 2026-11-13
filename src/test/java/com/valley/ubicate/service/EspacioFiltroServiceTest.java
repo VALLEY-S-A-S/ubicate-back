@@ -89,7 +89,7 @@ class EspacioFiltroServiceTest {
     void listarPisos_conBloqueInexistente_lanza404() {
         when(bloqueRepository.findById(99)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> espacioFiltroService.listarPisos(99))
+        assertThatThrownBy(() -> espacioFiltroService.listarPisos(99, null))
                 .isInstanceOf(RecursoNoEncontradoException.class);
     }
 
@@ -101,10 +101,23 @@ class EspacioFiltroServiceTest {
         when(pisoRepository.findByBloqueId(3))
                 .thenReturn(List.of(Piso.builder().id(7).numero(2).bloque(bloque).build()));
 
-        List<PisoResponse> result = espacioFiltroService.listarPisos(3);
+        List<PisoResponse> result = espacioFiltroService.listarPisos(3, 1);
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getNumero()).isEqualTo(2);
         assertThat(result.get(0).getBloqueNombre()).isEqualTo("A");
+    }
+
+    @Test
+    void listarPisos_sinBloque_filtraPorSede() {
+        Sede sede = Sede.builder().id(2).nombre("Cali").build();
+        Bloque bloque = Bloque.builder().id(3).nombre("A").sede(sede).build();
+        when(pisoRepository.findByBloqueSedeId(2))
+                .thenReturn(List.of(Piso.builder().id(7).numero(2).bloque(bloque).build()));
+
+        List<PisoResponse> result = espacioFiltroService.listarPisos(null, 2);
+
+        assertThat(result).hasSize(1);
+        assertThat(result.get(0).getBloqueId()).isEqualTo(3);
     }
 }
