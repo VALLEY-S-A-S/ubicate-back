@@ -27,15 +27,21 @@ public class ReservaService {
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
     private final PeriodoAcademicoService periodoAcademicoService;
+    private final ReservaCorreoService reservaCorreoService;
+    private final AseoNotificacionService aseoNotificacionService;
 
     public ReservaService(ReservaRepository reservaRepository,
             EspacioRepository espacioRepository,
             UsuarioRepository usuarioRepository,
-            PeriodoAcademicoService periodoAcademicoService) {
+            PeriodoAcademicoService periodoAcademicoService,
+            ReservaCorreoService reservaCorreoService,
+            AseoNotificacionService aseoNotificacionService) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
         this.periodoAcademicoService = periodoAcademicoService;
+        this.reservaCorreoService = reservaCorreoService;
+        this.aseoNotificacionService = aseoNotificacionService;
     }
 
     @Transactional
@@ -80,7 +86,10 @@ public class ReservaService {
                 .creadaEn(LocalDateTime.now())
                 .build();
 
-        return toDto(reservaRepository.saveAndFlush(reserva));
+        Reserva creada = reservaRepository.saveAndFlush(reserva);
+        aseoNotificacionService.registrarOcupacionReserva(creada);
+        reservaCorreoService.programarConfirmacion(creada);
+        return toDto(creada);
     }
 
     @Transactional(readOnly = true)
@@ -125,7 +134,9 @@ public class ReservaService {
         reserva.setEstado("CANCELADA");
         reserva.setCanceladaEn(LocalDateTime.now());
 
-        return toDto(reservaRepository.saveAndFlush(reserva));
+        Reserva cancelada = reservaRepository.saveAndFlush(reserva);
+        aseoNotificacionService.cancelarOcupacionReserva(cancelada.getId());
+        return toDto(cancelada);
     }
 
     // @juan david - libera una reserva en curso y deja disponible el resto del horario.
@@ -163,7 +174,9 @@ public class ReservaService {
         reserva.setEstado("LIBERADA");
         reserva.setLiberadaEn(ahora);
 
-        return toDto(reservaRepository.saveAndFlush(reserva));
+        Reserva liberada = reservaRepository.saveAndFlush(reserva);
+        aseoNotificacionService.notificarLiberacion(liberada);
+        return toDto(liberada);
     }
 
     private String normalizarDescripcion(String descripcion) {
@@ -182,6 +195,9 @@ public class ReservaService {
                 .espacioId(espacio.getId())
                 .espacioNombre(espacio.getNombre())
                 .espacioCodigo(espacio.getCodigo())
+                .tipoEspacioNombre(espacio.getTipoEspacio() != null
+                        ? espacio.getTipoEspacio().getNombre()
+                        : null)
                 .sedeNombre(espacio.getSede() != null ? espacio.getSede().getNombre() : null)
                 .fecha(reserva.getInicio().toLocalDate())
                 .horaInicio(reserva.getInicio().toLocalTime())

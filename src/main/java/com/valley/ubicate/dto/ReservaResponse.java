@@ -21,6 +21,7 @@ public class ReservaResponse {
     private Integer espacioId;
     private String espacioNombre;
     private String espacioCodigo;
+    private String tipoEspacioNombre;
     private String bloqueNombre;
     private Integer pisoNumero;
     private String sedeNombre;

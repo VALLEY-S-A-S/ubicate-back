@@ -64,14 +64,19 @@ public class EspacioFiltroService {
     //@Transactional abre la sesion durante el mapeo para evitar
     //LazyInitializationException; luego se cambiara por @EntityGraph en el repo
     @Transactional(readOnly = true)
-    public List<PisoResponse> listarPisos(Integer bloqueId) {
+    public List<PisoResponse> listarPisos(Integer bloqueId, Integer sedeId) {
         List<Piso> pisos;
-        if (bloqueId == null) {
-            pisos = pisoRepository.findAll();
-        } else {
-            bloqueRepository.findById(bloqueId)
+        if (bloqueId != null) {
+            Bloque bloque = bloqueRepository.findById(bloqueId)
                     .orElseThrow(() -> new RecursoNoEncontradoException("Bloque no encontrado"));
+            if (sedeId != null && (bloque.getSede() == null || !sedeId.equals(bloque.getSede().getId()))) {
+                throw new RecursoNoEncontradoException("Bloque no encontrado");
+            }
             pisos = pisoRepository.findByBloqueId(bloqueId);
+        } else if (sedeId != null) {
+            pisos = pisoRepository.findByBloqueSedeId(sedeId);
+        } else {
+            pisos = pisoRepository.findAll();
         }
         if (pisos.isEmpty()) {
             throw new RecursoNoEncontradoException("No hay pisos registrados");

@@ -12,6 +12,8 @@ import java.util.Optional;
 public interface PisoRepository extends JpaRepository<Piso, Integer> {
     List<Piso> findByBloqueId(Integer bloqueId);
 
+    List<Piso> findByBloqueSedeId(Integer sedeId);
+
     Optional<Piso> findByBloqueIdAndNumero(Integer bloqueId, Integer numero);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

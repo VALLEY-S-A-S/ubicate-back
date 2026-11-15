@@ -1,6 +1,5 @@
 package com.valley.ubicate.service;
 
-import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -11,8 +10,10 @@ import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 // @juan david - validaciones compartidas de fecha y franja horaria.
 final class HorarioReserva {
 
-    private static final LocalTime APERTURA = LocalTime.of(7, 0);
-    private static final LocalTime CIERRE = LocalTime.of(22, 0);
+    private static final LocalTime DIURNO_INICIO = LocalTime.of(7, 0);
+    private static final LocalTime DIURNO_FIN = LocalTime.of(18, 0);
+    private static final LocalTime NOCTURNO_INICIO = LocalTime.of(19, 0);
+    private static final LocalTime NOCTURNO_FIN = LocalTime.of(21, 0);
 
     private HorarioReserva() {
     }
@@ -23,20 +24,16 @@ final class HorarioReserva {
                     "La hora de inicio y la hora de fin son obligatorias");
         }
 
-        if (horaInicio.isBefore(APERTURA) || horaFin.isAfter(CIERRE)) {
-            throw new SolicitudReservaInvalidaException("horaInicio",
-                    "La reserva debe estar entre las 07:00 y las 22:00");
-        }
-
         if (!horaFin.isAfter(horaInicio)) {
             throw new SolicitudReservaInvalidaException("horaFin",
                     "La hora de fin debe ser posterior a la hora de inicio");
         }
 
-        // @juan david - una reserva no puede superar una hora de duracion
-        if (Duration.between(horaInicio, horaFin).toMinutes() > 60) {
-            throw new SolicitudReservaInvalidaException("horaFin",
-                    "La reserva no puede superar 1 hora");
+        boolean diurno = !horaInicio.isBefore(DIURNO_INICIO) && !horaFin.isAfter(DIURNO_FIN);
+        boolean nocturno = !horaInicio.isBefore(NOCTURNO_INICIO) && !horaFin.isAfter(NOCTURNO_FIN);
+        if (!diurno && !nocturno) {
+            throw new SolicitudReservaInvalidaException("horaInicio",
+                    "La reserva debe estar entre 07:00 y 18:00 o entre 19:00 y 21:00");
         }
     }
 

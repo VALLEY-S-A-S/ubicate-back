@@ -1,14 +1,18 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.valley.ubicate.dto.NotificacionReporteResponse;
@@ -24,6 +28,9 @@ import com.valley.ubicate.repository.NotificacionReporteRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.RolesUsuario;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Service
 public class NotificacionService {
 
@@ -33,13 +40,16 @@ public class NotificacionService {
     private final NotificacionReporteRepository notificacionRepository;
     private final UsuarioRepository usuarioRepository;
     private final EvidenciaReporteRepository evidenciaRepository;
+    private final CorreoTransport correoTransport;
 
     public NotificacionService(NotificacionReporteRepository notificacionRepository,
             UsuarioRepository usuarioRepository,
-            EvidenciaReporteRepository evidenciaRepository) {
+            EvidenciaReporteRepository evidenciaRepository,
+            CorreoTransport correoTransport) {
         this.notificacionRepository = notificacionRepository;
         this.usuarioRepository = usuarioRepository;
         this.evidenciaRepository = evidenciaRepository;
+        this.correoTransport = correoTransport;
     }
 
     @Transactional
@@ -61,7 +71,68 @@ public class NotificacionService {
                 .toList();
         if (!notificaciones.isEmpty()) {
             notificacionRepository.saveAll(notificaciones);
+            notificarPorCorreo(notificaciones);
         }
+    }
+
+    private void notificarPorCorreo(List<NotificacionReporte> notificaciones) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    notificaciones.forEach(NotificacionService.this::enviarCorreo);
+                }
+            });
+            return;
+        }
+        notificaciones.forEach(this::enviarCorreo);
+    }
+
+    private void enviarCorreo(NotificacionReporte notificacion) {
+        try {
+            Usuario destinatario = notificacion.getDestinatario();
+            Reporte reporte = notificacion.getReporte();
+            Espacio espacio = reporte.getEspacio();
+            String ubicacion = ubicacion(espacio);
+            String asunto = "Nuevo reporte: " + reporte.getTipoAnomalia().getNombre()
+                    + " · " + espacio.getNombre();
+            Map<String, String> detalle = new LinkedHashMap<>();
+            detalle.put("Espacio", espacio.getNombre());
+            detalle.put("Ubicación", ubicacion);
+            detalle.put("Tipo de anomalía", reporte.getTipoAnomalia().getNombre());
+            detalle.put("Descripción", reporte.getDescripcion());
+            detalle.put("Reportado por", reporte.getReportadoPor().getNombre());
+            String texto = "Hola " + destinatario.getNombre() + ",\n\n"
+                    + "Se registró un nuevo reporte en " + ubicacion + ".\n"
+                    + "Tipo: " + reporte.getTipoAnomalia().getNombre() + "\n"
+                    + "Descripción: " + reporte.getDescripcion() + "\n"
+                    + "Reportado por: " + reporte.getReportadoPor().getNombre() + "\n\n"
+                    + "Ingresa a Ubícate Univalle para atenderlo.";
+            String cuerpo = CorreoPlantilla.parrafo("Hola " + destinatario.getNombre() + ",")
+                    + CorreoPlantilla.parrafo("Se registró un nuevo reporte en " + ubicacion + ".")
+                    + CorreoPlantilla.tabla(detalle)
+                    + CorreoPlantilla.parrafo("Ingresa a Ubícate Univalle para atenderlo.");
+            String html = CorreoPlantilla.documento("Nuevo reporte registrado", cuerpo);
+            correoTransport.enviar(new CorreoMensaje(
+                    destinatario.getCorreoInstitucional(), asunto, texto, html, true));
+        } catch (Exception e) {
+            log.warn("Fallo al enviar correo de reporte {} a {}: {}", notificacion.getReporte().getId(),
+                    notificacion.getDestinatario().getCorreoInstitucional(), e.getClass().getSimpleName());
+        }
+    }
+
+    private String ubicacion(Espacio espacio) {
+        StringBuilder sb = new StringBuilder(espacio.getNombre());
+        if (espacio.getPiso() != null) {
+            if (espacio.getPiso().getBloque() != null) {
+                sb.append(" · ").append(espacio.getPiso().getBloque().getNombre());
+            }
+            sb.append(" · Piso ").append(espacio.getPiso().getNumero());
+        }
+        if (espacio.getSede() != null) {
+            sb.append(" · ").append(espacio.getSede().getNombre());
+        }
+        return sb.toString();
     }
 
     @Transactional

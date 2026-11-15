@@ -47,4 +47,7 @@ public class Reserva {
     // @juan david - momento en que el usuario libero una reserva en curso.
     @Column(name = "liberada_en")
     private LocalDateTime liberadaEn;
+
+    @Column(name = "recordatorio_enviado_en")
+    private LocalDateTime recordatorioEnviadoEn;
 }

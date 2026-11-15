@@ -3,6 +3,7 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.valley.ubicate.config.TestDatabaseResetConfig;
 import com.valley.ubicate.dto.ImportacionDtos.*;
 import com.valley.ubicate.exception.*;
 import com.valley.ubicate.repository.UsuarioRepository;
@@ -14,15 +15,18 @@ import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 
-@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","spring.datasource.url=jdbc:tc:postgresql:18:///ubicate_b4",
-    "spring.datasource.driver-class-name=org.testcontainers.jdbc.ContainerDatabaseDriver",
-    "spring.datasource.username=test","spring.datasource.password=test",
+@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","spring.datasource.url=${TEST_DB_URL_B4:jdbc:tc:postgresql:18:///ubicate_b4}",
+    "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.testcontainers.jdbc.ContainerDatabaseDriver}",
+    "spring.datasource.username=${TEST_DB_USERNAME:test}","spring.datasource.password=${TEST_DB_PASSWORD:test}",
+    "spring.flyway.clean-disabled=false",
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
+@Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
 class ImportacionUsuariosIT {
     @Autowired ImportacionUsuariosService service;
@@ -36,7 +40,7 @@ class ImportacionUsuariosIT {
     }
     MockMultipartFile archivo(String... correos) throws Exception {
         try (var libro=new XSSFWorkbook(new ByteArrayInputStream(excel.plantilla())); var out=new ByteArrayOutputStream()) {
-            for(int i=0;i<correos.length;i++) UsuariosExcelTest.fila(libro,i+1,"Usuario "+i,correos[i],i==0?"PROFESOR":"OPERARIO");
+            for(int i=0;i<correos.length;i++) UsuariosExcelTest.fila(libro,i+1,"Usuario "+i,correos[i],i==0?"PROFESOR":"LOGISTICA");
             libro.write(out); return new MockMultipartFile("archivo","usuarios.xlsx",null,out.toByteArray());
         }
     }
@@ -53,9 +57,9 @@ class ImportacionUsuariosIT {
         assertThat(detalle.filas()).allSatisfy(f -> {
             assertThat(f.cedulaOCodigo()).isEqualTo("001234");
             assertThat(f.apellidos()).isEqualTo("Apellido");
-            assertThat(f.cargo()).isIn("DOCENTE", "OPS");
+            assertThat(f.cargo()).isIn("DOCENTE", "AUXILIAR DE SERVICIOS GENERALES");
         });
-        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","OPERARIO");
+        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","LOGISTICA");
     }
     @Test void datosInvalidosYCorreoExistenteNoCreanNada() throws Exception {
         assertThatThrownBy(()->service.importar(admin,archivo("nuevo@correounivalle.edu.co","invalido@gmail.com"))).isInstanceOf(ImportacionInvalidaException.class);

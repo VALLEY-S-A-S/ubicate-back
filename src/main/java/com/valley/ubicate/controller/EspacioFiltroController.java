@@ -34,7 +34,8 @@ public class EspacioFiltroController {
 
     @GetMapping("/api/pisos")
     public ResponseEntity<List<PisoResponse>> listarPisos(
-            @RequestParam(required = false) Integer bloqueId) {
-        return ResponseEntity.ok(espacioFiltroService.listarPisos(bloqueId));
+            @RequestParam(required = false) Integer bloqueId,
+            @RequestParam(required = false) Integer sedeId) {
+        return ResponseEntity.ok(espacioFiltroService.listarPisos(bloqueId, sedeId));
     }
 }

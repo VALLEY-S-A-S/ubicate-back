@@ -7,12 +7,14 @@ import java.util.Set;
 /** Política de roles persistidos. ADMINISTRADOR se conserva por compatibilidad. */
 public final class RolesUsuario {
     public static final Set<String> ADMINISTRACION = Set.of("ADMIN", "ADMINISTRADOR");
-    public static final Set<String> RESERVAS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE");
-    public static final Set<String> CONOCIDOS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "OPERARIO", "PERSONAL");
-    public static final Set<String> REPORTES_CREADORES = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "OPERARIO");
-    public static final Set<String> REPORTES_LECTURA = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "OPERARIO");
-    public static final Set<String> REPORTES_ATENCION = Set.of("ADMIN", "ADMINISTRADOR", "TECNICO", "OPERARIO");
-    public static final Set<String> REPORTES_PENDIENTES = Set.of("ADMIN", "ADMINISTRADOR", "TECNICO", "OPERARIO");
+    public static final Set<String> RESERVAS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "LOGISTICA", "PERSONAL");
+    public static final Set<String> CONOCIDOS = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "LOGISTICA", "PERSONAL");
+    public static final Set<String> REPORTES_CREADORES = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "LOGISTICA", "PERSONAL");
+    public static final Set<String> REPORTES_LECTURA = Set.of("ADMIN", "ADMINISTRADOR", "ESTUDIANTE", "DOCENTE", "TECNICO", "LOGISTICA", "PERSONAL");
+    public static final Set<String> REPORTES_ATENCION = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
+    public static final Set<String> REPORTES_PENDIENTES = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
+    public static final Set<String> REPORTES_COMPLETAR = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
+    public static final Set<String> ASEO = Set.of("LOGISTICA");
     private RolesUsuario() {}
 
     public static boolean conocido(String rol) { return rol != null && CONOCIDOS.contains(rol); }

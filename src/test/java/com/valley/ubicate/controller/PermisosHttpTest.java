@@ -1,6 +1,5 @@
 package com.valley.ubicate.controller;
 
-import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -17,7 +16,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest({AuthController.class,ReservaController.class})
@@ -33,7 +31,7 @@ class PermisosHttpTest {
     @Test void perfilSinAutenticacion401() throws Exception {
         mvc.perform(get("/api/auth/me")).andExpect(status().isUnauthorized());verifyNoInteractions(auth);
     }
-    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","OPERARIO","PERSONAL"})
+    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","LOGISTICA","PERSONAL"})
     void perfilSoloDelPrincipalSinSecretos(String rol) throws Exception {
         when(auth.me(CORREO)).thenReturn(new PerfilResponse(7,"Usuario",CORREO,rol,1,null,null,null,null,null,null));
         mvc.perform(get("/api/auth/me").param("id","999").param("correoInstitucional","otro@correounivalle.edu.co").with(user(CORREO).roles(rol)))
@@ -43,18 +41,8 @@ class PermisosHttpTest {
                 .andExpect(jsonPath("$.tokenVersion").doesNotExist());
         verify(auth).me(CORREO);
     }
-    @ParameterizedTest @ValueSource(strings={"TECNICO","OPERARIO","PERSONAL"})
-    void personalOperativoNoUsaNingunaOperacionDeReservas(String rol) throws Exception {
-        var actor=user(CORREO).roles(rol);
-        mvc.perform(get("/api/reservas/mis-reservas").with(actor)).andExpect(status().isForbidden());
-        mvc.perform(post("/api/reservas").with(actor).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isForbidden());
-        mvc.perform(patch("/api/reservas/1/cancelar").with(actor)).andExpect(status().isForbidden());
-        mvc.perform(patch("/api/reservas/1/liberar").with(actor)).andExpect(status().isForbidden());
-        verifyNoInteractions(reservas);
-    }
-    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE"})
-    void rolesHabilitadosPuedenConsultarCancelarYLiberar(String rol) throws Exception {
+    @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","LOGISTICA","PERSONAL"})
+    void rolesOperativosPuedenConsultarCancelarYLiberarReservas(String rol) throws Exception {
         var actor=user(CORREO).roles(rol);
         when(reservas.listarMisReservas(CORREO)).thenReturn(List.of());
         mvc.perform(get("/api/reservas/mis-reservas").with(actor)).andExpect(status().isOk());

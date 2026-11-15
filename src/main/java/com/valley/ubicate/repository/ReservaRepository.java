@@ -62,4 +62,23 @@ public interface ReservaRepository extends JpaRepository<Reserva, Integer> {
             ORDER BY r.inicio DESC
             """)
     List<Reserva> findMisReservas(@Param("solicitanteId") Integer solicitanteId);
+
+    @Query("""
+            SELECT r FROM Reserva r
+            JOIN FETCH r.solicitante s
+            JOIN FETCH r.espacio e
+            LEFT JOIN FETCH e.sede
+            LEFT JOIN FETCH e.piso p
+            LEFT JOIN FETCH p.bloque
+            WHERE r.estado = 'CONFIRMADA'
+              AND r.canceladaEn IS NULL
+              AND r.liberadaEn IS NULL
+              AND r.recordatorioEnviadoEn IS NULL
+              AND r.inicio > :ahora
+              AND r.inicio <= :limite
+            ORDER BY r.inicio ASC
+            """)
+    List<Reserva> findRecordatoriosPendientes(
+            @Param("ahora") LocalDateTime ahora,
+            @Param("limite") LocalDateTime limite);
 }
