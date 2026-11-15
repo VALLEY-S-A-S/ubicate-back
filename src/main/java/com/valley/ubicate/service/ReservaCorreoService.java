@@ -34,7 +34,7 @@ public class ReservaCorreoService {
 
     public ReservaCorreoService(CorreoTransport correoTransport,
             UsuarioRepository usuarioRepository,
-            @Value("${app.reservas.roles-notificacion:ADMIN,ADMINISTRADOR,TECNICO,OPERARIO}") String roles,
+            @Value("${app.reservas.roles-notificacion:ADMIN,ADMINISTRADOR,LOGISTICA}") String roles,
             @Value("${app.reservas.correos-notificacion:}") String correos) {
         this.correoTransport = correoTransport;
         this.usuarioRepository = usuarioRepository;
@@ -71,7 +71,20 @@ public class ReservaCorreoService {
     }
 
     public void enviarRecordatorio(ReservaCorreo datos) {
-        enviar(datos, "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.");
+        enviarPersonal(datos);
+        enviarOperativo(datos);
+    }
+
+    private void enviarPersonal(ReservaCorreo datos) {
+        Set<String> destinatarios = new LinkedHashSet<>();
+        agregarCorreo(destinatarios, datos.solicitanteCorreo());
+        enviar(datos, destinatarios, "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.");
+    }
+
+    private void enviarOperativo(ReservaCorreo datos) {
+        String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
+        enviar(datos, destinatariosOperativos(datos), "Apertura de espacio en 10 minutos",
+                "La reserva de " + espacio + " comienza en 10 minutos. Prepara la apertura del espacio.");
     }
 
     private void programar(Reserva reserva, java.util.function.Consumer<ReservaCorreo> envio) {
@@ -89,7 +102,10 @@ public class ReservaCorreoService {
     }
 
     private void enviar(ReservaCorreo datos, String asuntoBase, String introduccion) {
-        Set<String> destinatarios = destinatarios(datos);
+        enviar(datos, destinatarios(datos), asuntoBase, introduccion);
+    }
+
+    private void enviar(ReservaCorreo datos, Set<String> destinatarios, String asuntoBase, String introduccion) {
         if (destinatarios.isEmpty()) {
             return;
         }
@@ -115,6 +131,21 @@ public class ReservaCorreoService {
                     datos.sedeId(), rolesNotificacion, datos.solicitanteId());
             usuarios.stream().map(Usuario::getCorreoInstitucional)
                     .forEach(correo -> agregarCorreo(destinatarios, correo));
+        }
+        return destinatarios;
+    }
+
+    private Set<String> destinatariosOperativos(ReservaCorreo datos) {
+        Set<String> destinatarios = new LinkedHashSet<>();
+        correosNotificacion.forEach(correo -> agregarCorreo(destinatarios, correo));
+        if (datos.sedeId() != null && !rolesNotificacion.isEmpty()) {
+            List<Usuario> usuarios = usuarioRepository.findNotificables(
+                    datos.sedeId(), rolesNotificacion, datos.solicitanteId());
+            usuarios.stream().map(Usuario::getCorreoInstitucional)
+                    .forEach(correo -> agregarCorreo(destinatarios, correo));
+        }
+        if (datos.solicitanteCorreo() != null) {
+            destinatarios.remove(datos.solicitanteCorreo().trim().toLowerCase(Locale.ROOT));
         }
         return destinatarios;
     }

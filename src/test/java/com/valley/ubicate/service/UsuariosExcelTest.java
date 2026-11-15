@@ -23,7 +23,13 @@ class UsuariosExcelTest {
         row.createCell(1).setCellValue("001234");
         row.createCell(2).setCellValue("Apellido");
         row.createCell(3).setCellValue(nombre);
-        row.createCell(4).setCellValue(rol.equals("PROFESOR") || rol.equals("Profesor") ? "DOCENTE" : rol.equals("OPERARIO") ? "OPS" : rol);
+        String cargo = switch (rol) {
+            case "PROFESOR", "Profesor" -> "DOCENTE";
+            case "LOGISTICA" -> "AUXILIAR DE SERVICIOS GENERALES";
+            case "OPERARIO" -> "OPS";
+            default -> rol;
+        };
+        row.createCell(4).setCellValue(cargo);
         row.createCell(5).setCellValue(correo);
     }
     MockMultipartFile archivo(byte[] bytes) { return new MockMultipartFile("archivo", "usuarios.xlsx", "application/octet-stream", bytes); }
@@ -101,8 +107,8 @@ class UsuariosExcelTest {
             assertThat(f.nombres()).isEqualTo("Nombre");
             assertThat(f.apellidos()).isEqualTo("Apellido");
             String esperado = switch (f.cargo()) {
-                case "ESTUDIANTE", "DOCENTE", "TECNICO" -> f.cargo();
-                case "OPS", "AUXILIAR DE SERVICIOS GENERALES" -> "OPERARIO";
+                case "ESTUDIANTE", "DOCENTE" -> f.cargo();
+                case "AUXILIAR DE SERVICIOS GENERALES" -> "LOGISTICA";
                 default -> "PERSONAL";
             };
             assertThat(f.rol()).isEqualTo(esperado);

@@ -40,7 +40,7 @@ class ImportacionUsuariosIT {
     }
     MockMultipartFile archivo(String... correos) throws Exception {
         try (var libro=new XSSFWorkbook(new ByteArrayInputStream(excel.plantilla())); var out=new ByteArrayOutputStream()) {
-            for(int i=0;i<correos.length;i++) UsuariosExcelTest.fila(libro,i+1,"Usuario "+i,correos[i],i==0?"PROFESOR":"OPERARIO");
+            for(int i=0;i<correos.length;i++) UsuariosExcelTest.fila(libro,i+1,"Usuario "+i,correos[i],i==0?"PROFESOR":"LOGISTICA");
             libro.write(out); return new MockMultipartFile("archivo","usuarios.xlsx",null,out.toByteArray());
         }
     }
@@ -57,9 +57,9 @@ class ImportacionUsuariosIT {
         assertThat(detalle.filas()).allSatisfy(f -> {
             assertThat(f.cedulaOCodigo()).isEqualTo("001234");
             assertThat(f.apellidos()).isEqualTo("Apellido");
-            assertThat(f.cargo()).isIn("DOCENTE", "OPS");
+            assertThat(f.cargo()).isIn("DOCENTE", "AUXILIAR DE SERVICIOS GENERALES");
         });
-        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","OPERARIO");
+        assertThat(detalle.filas()).extracting(FilaResultado::rol).containsExactly("DOCENTE","LOGISTICA");
     }
     @Test void datosInvalidosYCorreoExistenteNoCreanNada() throws Exception {
         assertThatThrownBy(()->service.importar(admin,archivo("nuevo@correounivalle.edu.co","invalido@gmail.com"))).isInstanceOf(ImportacionInvalidaException.class);

@@ -79,8 +79,9 @@ public class UsuariosExcel {
                     String rol = switch (cargo) {
                         case "ESTUDIANTE" -> "ESTUDIANTE";
                         case "DOCENTE" -> "DOCENTE";
-                        case "TECNICO" -> "TECNICO";
-                        case "OPS", "AUXILIAR DE SERVICIOS GENERALES" -> "OPERARIO";
+                        case "AUXILIAR DE SERVICIOS GENERALES" -> "LOGISTICA";
+                        case "OPS", "TECNICO", "PROFESIONAL", "AUXILIAR ADMINISTRATIVA",
+                                "AUXILIAR DE SERVICIOS DE SALUD" -> "PERSONAL";
                         default -> "PERSONAL";
                     };
                     for (int i = 0; i < 5; i++) {

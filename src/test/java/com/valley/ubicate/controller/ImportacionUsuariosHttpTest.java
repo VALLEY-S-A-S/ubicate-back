@@ -36,7 +36,7 @@ class ImportacionUsuariosHttpTest {
         verifyNoInteractions(service);
     }
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings={"ESTUDIANTE","DOCENTE","TECNICO","OPERARIO","PERSONAL"})
+    @org.junit.jupiter.params.provider.ValueSource(strings={"ESTUDIANTE","DOCENTE","TECNICO","LOGISTICA","PERSONAL"})
     void rolesNoAdministrativosSinAcceso(String rol) throws Exception {
         var actor=org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user("actor").roles(rol);
         mvc.perform(get("/api/admin/usuarios/plantilla").with(actor)).andExpect(status().isForbidden());

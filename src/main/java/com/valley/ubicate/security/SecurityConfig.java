@@ -150,7 +150,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/reportes/pendientes")
                         .hasAnyRole(RolesUsuario.REPORTES_PENDIENTES.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar")
-                        .hasAnyRole(RolesUsuario.REPORTES_ATENCION.toArray(String[]::new))
+                        .hasAnyRole(RolesUsuario.REPORTES_COMPLETAR.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia")
                         .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes", "/api/reportes/*")

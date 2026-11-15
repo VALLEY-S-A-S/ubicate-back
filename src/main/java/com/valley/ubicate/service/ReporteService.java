@@ -40,6 +40,8 @@ public class ReporteService {
 
     private static final String PENDIENTE = "PENDIENTE";
     private static final String COMPLETADO = "COMPLETADO";
+    private static final String LOGISTICA = "LOGISTICA";
+    private static final String TIPO_ASEO = "FALTA DE ASEO";
 
     private final ReporteRepository reporteRepository;
     private final EvidenciaReporteRepository evidenciaRepository;
@@ -161,7 +163,7 @@ public class ReporteService {
     }
 
     @Transactional(readOnly = true)
-    // Cola de reportes pendientes de la sede para TECNICO y OPERARIO.
+    // Cola de reportes pendientes de la sede para administracion y Logistica.
     public List<ReporteResponse> listarPendientes(String correoUsuario) {
         Usuario usuario = buscarUsuario(correoUsuario);
         validarRol(usuario, RolesUsuario.REPORTES_PENDIENTES);
@@ -172,7 +174,7 @@ public class ReporteService {
     }
 
     @Transactional(readOnly = true)
-    // Historial global de la sede para administradores y personal de atencion.
+    // Historial global de la sede para administradores; Logistica solo consulta activos.
     public PageResponse<ReporteResponse> listarAdministracion(String correoUsuario, String estado,
             LocalDateTime desde, LocalDateTime hasta, String q, Integer tipoAnomaliaId,
             String rolReportante, String responsable, Integer espacioId, Integer bloqueId,
@@ -182,11 +184,19 @@ public class ReporteService {
         if (desde != null && hasta != null && desde.isAfter(hasta)) {
             throw new IllegalArgumentException("La fecha inicial no puede ser posterior a la final.");
         }
+        String estadoConsulta = normalizarEstado(estado);
+        if (LOGISTICA.equals(rolDe(usuario))) {
+            if (estadoConsulta != null && !PENDIENTE.equals(estadoConsulta)) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Logistica solo puede consultar reportes pendientes.");
+            }
+            estadoConsulta = PENDIENTE;
+        }
         Integer sedeId = sedeDe(usuario);
         LocalDateTime desdeConsulta = desde != null ? desde : LocalDateTime.of(1970, 1, 1, 0, 0);
         LocalDateTime hastaConsulta = hasta != null ? hasta : LocalDateTime.of(9999, 12, 31, 23, 59, 59);
         Page<ReporteResponse> resultado = reporteRepository
-                .findAdministracion(sedeId, normalizarEstado(estado), desdeConsulta, hastaConsulta,
+                .findAdministracion(sedeId, estadoConsulta, desdeConsulta, hastaConsulta,
                         normalizarTexto(q), tipoAnomaliaId, normalizarRol(rolReportante),
                         normalizarTexto(responsable), espacioId, bloqueId, pisoId,
                         PageRequest.of(page, size))
@@ -205,10 +215,10 @@ public class ReporteService {
     }
 
     @Transactional
-    // Marca un reporte pendiente como completado.
+    // Marca un reporte pendiente como completado. Logistica solo puede cerrar reportes de aseo.
     public ReporteResponse completar(Integer id, String correoUsuario) {
         Usuario usuario = buscarUsuario(correoUsuario);
-        validarRol(usuario, RolesUsuario.REPORTES_ATENCION);
+        validarRol(usuario, RolesUsuario.REPORTES_COMPLETAR);
         Reporte reporte = reporteRepository.findDetallePorId(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Reporte no encontrado"));
         validarMismaSede(reporte, usuario);
@@ -218,6 +228,10 @@ public class ReporteService {
         }
         if (!PENDIENTE.equals(reporte.getEstado())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "El reporte no esta pendiente.");
+        }
+        if (LOGISTICA.equals(rolDe(usuario)) && !esReporteDeAseo(reporte)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Logistica solo puede completar reportes de aseo.");
         }
 
         reporte.setEstado(COMPLETADO);
@@ -297,6 +311,10 @@ public class ReporteService {
 
         if (RolesUsuario.REPORTES_ATENCION.contains(rol)) {
             validarMismaSede(reporte, usuario);
+            if (LOGISTICA.equals(rol) && COMPLETADO.equals(reporte.getEstado())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Logistica solo puede consultar reportes pendientes.");
+            }
             return;
         }
 
@@ -306,6 +324,12 @@ public class ReporteService {
     private boolean puedeVerDatosPersonales(Usuario usuario) {
         String rol = usuario.getRol() == null ? null : usuario.getRol().getNombre();
         return rol != null && RolesUsuario.REPORTES_ATENCION.contains(rol);
+    }
+
+    private boolean esReporteDeAseo(Reporte reporte) {
+        return reporte.getTipoAnomalia() != null
+                && reporte.getTipoAnomalia().getNombre() != null
+                && TIPO_ASEO.equals(reporte.getTipoAnomalia().getNombre().trim().toUpperCase(java.util.Locale.ROOT));
     }
 
     private String normalizarEstado(String estado) {

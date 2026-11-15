@@ -22,6 +22,7 @@ import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.NotificacionRepository;
 import com.valley.ubicate.repository.OcupacionEspacioRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
+import com.valley.ubicate.security.RolesUsuario;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 public class AseoNotificacionService {
 
-    private static final Set<String> ROL_ASEO = Set.of("PERSONAL");
+    private static final Set<String> ROL_ASEO = RolesUsuario.ASEO;
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT);
 
     private final OcupacionEspacioRepository ocupacionRepository;

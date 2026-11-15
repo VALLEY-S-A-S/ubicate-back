@@ -69,7 +69,7 @@ class AutorizacionIT {
             for(int i=0;i<roles.length;i++) {
                 String cargo = switch (roles[i]) {
                     case "PERSONAL" -> "AUXILIAR ADMINISTRATIVA";
-                    case "OPERARIO" -> "OPS";
+                    case "LOGISTICA" -> "AUXILIAR DE SERVICIOS GENERALES";
                     default -> roles[i];
                 };
                 UsuariosExcelTest.fila(libro,i+1,"Usuario "+roles[i],correo(roles[i]),cargo);
@@ -83,7 +83,7 @@ class AutorizacionIT {
     }
     String correo(String rol) { return rol.toLowerCase(Locale.ROOT)+"@correounivalle.edu.co"; }
     @Test void flujoCompletoImportacionActivacionLoginYPermisosPorRol() throws Exception {
-        String[] roles={"ESTUDIANTE","DOCENTE","TECNICO","OPERARIO","PERSONAL"};
+        String[] roles={"ESTUDIANTE","DOCENTE","LOGISTICA","PERSONAL"};
         // La cuenta bootstrap permanece fuera de las cuentas importadas.
         jdbc.update("update usuario set correo_institucional='bootstrap@correounivalle.edu.co' where correo_institucional=?",ADMIN);
         adminToken=login("bootstrap@correounivalle.edu.co");
@@ -95,7 +95,7 @@ class AutorizacionIT {
             var matcher=java.util.regex.Pattern.compile("token=([0-9a-f]{64})").matcher(ActivationMailSenderTest.contenido(message,"text/plain"));
             assertThat(matcher.find()).isTrue();tokens.put(message.getAllRecipients()[0].toString(),matcher.group(1));return null;
         }).when(smtp).send(any(MimeMessage.class));
-        worker.procesar();assertThat(tokens).hasSize(5);
+        worker.procesar();assertThat(tokens).hasSize(4);
         for(String rol:roles) {
             String correo=correo(rol);
             mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
@@ -109,20 +109,20 @@ class AutorizacionIT {
                     .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
                     .andExpect(jsonPath("$.rol").value(rol)).andExpect(jsonPath("$.correoInstitucional").value(correo))
                     .andExpect(jsonPath("$.contraseniaHash").doesNotExist());
-            boolean reserva=Set.of("ESTUDIANTE","DOCENTE").contains(rol);
-            mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+token)).andExpect(status().is(reserva?200:403));
+
+            mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+token)).andExpect(status().isOk());
             mvc.perform(get("/api/admin/usuarios/importaciones/"+lote).header("Authorization","Bearer "+token)).andExpect(status().isForbidden());
             mvc.perform(get("/api/espacios").header("Authorization","Bearer "+token)).andExpect(status().isOk());
         }
         mvc.perform(get("/api/auth/bootstrap-status")).andExpect(jsonPath("$.requiresSetup").value(false));
-        assertThat(jdbc.queryForObject("select count(*) from usuario where estado_usuario='VERIFICADO'",Integer.class)).isEqualTo(6);
-        verify(smtp,times(5)).send(any(MimeMessage.class));
+        assertThat(jdbc.queryForObject("select count(*) from usuario where estado_usuario='VERIFICADO'",Integer.class)).isEqualTo(5);
+        verify(smtp,times(4)).send(any(MimeMessage.class));
     }
     @Test void rolActualDeBdSeImponeALaClaimSinReemitirToken() throws Exception {
         jdbc.update("update usuario set rol_id=(select id from rol where nombre='TECNICO') where correo_institucional=?",ADMIN);
         mvc.perform(get("/api/auth/me").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andExpect(jsonPath("$.rol").value("TECNICO"));
         mvc.perform(get("/api/admin/usuarios/plantilla").header("Authorization","Bearer "+adminToken)).andExpect(status().isForbidden());
-        mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+adminToken)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk());
         jdbc.update("update usuario set rol_id=(select id from rol where nombre='ESTUDIANTE') where correo_institucional=?",ADMIN);
         mvc.perform(get("/api/reservas/mis-reservas").header("Authorization","Bearer "+adminToken)).andExpect(status().isOk());
         jdbc.update("update usuario set token_version=token_version+1 where correo_institucional=?",ADMIN);

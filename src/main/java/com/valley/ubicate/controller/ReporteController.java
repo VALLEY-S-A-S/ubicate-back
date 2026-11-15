@@ -55,7 +55,7 @@ public class ReporteController {
     }
 
     @GetMapping("/pendientes")
-    // Lista la cola pendiente de la sede para TECNICO y OPERARIO.
+    // Lista la cola pendiente de la sede para administracion y Logistica.
     public ResponseEntity<List<ReporteResponse>> listarPendientes(Authentication authentication) {
         return ResponseEntity.ok(reporteService.listarPendientes(authentication.getName()));
     }

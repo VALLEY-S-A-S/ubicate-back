@@ -48,12 +48,12 @@ class AseoNotificacionServiceTest {
     private AseoNotificacionService service;
 
     @Test
-    void notificarLiberacion_creaAvisoYCorreoParaPersonal() throws Exception {
+    void notificarLiberacion_creaAvisoYCorreoParaLogistica() throws Exception {
         Sede sede = Sede.builder().id(1).nombre("Palmira").build();
         Bloque bloque = Bloque.builder().id(2).nombre("Bloque 1").build();
         Piso piso = Piso.builder().id(3).numero(1).bloque(bloque).build();
         Espacio espacio = Espacio.builder().id(4).sede(sede).piso(piso).nombre("Aula 101").build();
-        Usuario personal = Usuario.builder().id(9).nombre("Aseo").correoInstitucional("aseo@univalle.edu.co").build();
+        Usuario logistica = Usuario.builder().id(9).nombre("Aseo").correoInstitucional("aseo@univalle.edu.co").build();
         LocalDateTime inicio = LocalDateTime.of(2026, 11, 13, 8, 0);
         Reserva reserva = Reserva.builder().id(5).espacio(espacio).inicio(inicio)
                 .fin(inicio.plusHours(1)).estado("CONFIRMADA").build();
@@ -61,7 +61,7 @@ class AseoNotificacionServiceTest {
                 .inicio(inicio).fin(inicio.plusHours(1)).estado("CONFIRMADA").build();
 
         when(ocupacionRepository.findByReservaId(5)).thenReturn(Optional.of(ocupacion));
-        when(usuarioRepository.findNotificables(1, Set.of("PERSONAL"), 0)).thenReturn(List.of(personal));
+        when(usuarioRepository.findNotificables(1, Set.of("LOGISTICA"), 0)).thenReturn(List.of(logistica));
         when(notificacionRepository.existsByDestinatarioIdAndOcupacionId(9, 7)).thenReturn(false);
 
         service.notificarLiberacion(reserva);
@@ -70,7 +70,7 @@ class AseoNotificacionServiceTest {
         assertThat(ocupacion.getFinalizadaEn()).isNotNull();
         ArgumentCaptor<Notificacion> captor = ArgumentCaptor.forClass(Notificacion.class);
         verify(notificacionRepository).save(captor.capture());
-        assertThat(captor.getValue().getDestinatario()).isSameAs(personal);
+        assertThat(captor.getValue().getDestinatario()).isSameAs(logistica);
         assertThat(captor.getValue().getOcupacion()).isSameAs(ocupacion);
         verify(correoTransport).enviar(any(CorreoMensaje.class));
     }
