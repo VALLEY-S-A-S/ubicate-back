@@ -1,6 +1,7 @@
 package com.valley.ubicate.dto;
 
 import java.time.LocalTime;
+import java.util.List;
 
 public final class FranjaImportDtos {
     private FranjaImportDtos() {}
@@ -12,6 +13,7 @@ public final class FranjaImportDtos {
             String jornada,
             Integer semestre,
             String codigoAsignatura,
+            String numeroGrupo,
             String nombreAsignatura,
             Boolean virtual,
             Integer cupo,
@@ -21,7 +23,10 @@ public final class FranjaImportDtos {
             LocalTime horaInicio,
             LocalTime horaFin,
             String franja,
-            String salon) {}
+            String salon,
+            String lugar) {}
 
-    public record Creada(int totalGrupos, int totalFranjas, int conSalon, int sinSalon, int virtuales) {}
+    public record Creada(int totalGrupos, int totalFranjas, int conSalon, int sinSalon,
+                         int virtuales, int filasOmitidas, List<Integer> detalleFilasOmitidas,
+                         List<Integer> detalleColisiones) {}
 }

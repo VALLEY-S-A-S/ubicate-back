@@ -51,4 +51,18 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
 
     Optional<FranjaAcademica> findByGrupoIdAndDiaSemanaAndHoraInicioAndHoraFin(
             Integer grupoId, Integer diaSemana, LocalTime horaInicio, LocalTime horaFin);
+
+    //consulta pública: todas las franjas del periodo con sus datos académicos,
+    //sin filtrar por usuario ni por matrícula.
+    @Query("""
+            SELECT f FROM FranjaAcademica f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura a
+            JOIN FETCH g.docente d
+            JOIN FETCH g.periodo p
+            LEFT JOIN FETCH g.programa pr
+            WHERE p.id = :periodoId
+              AND f.diaSemana BETWEEN 1 AND 7
+            """)
+    List<FranjaAcademica> buscarPorPeriodo(@Param("periodoId") Integer periodoId);
 }

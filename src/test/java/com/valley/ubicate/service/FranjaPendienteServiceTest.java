@@ -77,6 +77,23 @@ class FranjaPendienteServiceTest {
     }
 
     @Test
+    void consultar_excluyeFranjasVirtualesDelPanelDeAsignacion() {
+        FranjaAcademica fisica = franja(11, 2, "Docente físico");
+        FranjaAcademica virtual = franja(12, 2, "Docente virtual");
+        virtual.getGrupo().setModalidad("VIRTUAL");
+        when(periodoAcademicoService.obtenerActual()).thenReturn(periodo());
+        when(franjaAcademicaRepository.buscarCandidatasPendientes(
+                PERIODO_ID, null, null, null, null, 0, LocalTime.MIN, LocalTime.of(23, 59, 59)))
+                .thenReturn(List.of(fisica, virtual));
+
+        FranjasPendientesResponse response = franjaPendienteService.consultar(
+                null, null, null, null, null, null, null);
+
+        assertThat(response.getFranjas()).extracting(FranjaPendienteResponse::getId)
+                .containsExactly(11);
+    }
+
+    @Test
     void consultar_pasaFiltrosNormalizadosAlRepository() {
         when(periodoAcademicoService.obtenerActual()).thenReturn(periodo());
         when(franjaAcademicaRepository.buscarCandidatasPendientes(
