@@ -36,6 +36,9 @@ public class Grupo {
     @Column(name = "codigo", nullable = false)
     private String codigo;
 
+    @Column(name = "numero_grupo")
+    private String numeroGrupo;
+
     @Column(name = "cupo")
     private Integer cupo;
 

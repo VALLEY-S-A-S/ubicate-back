@@ -114,6 +114,10 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/espacios/horario", "/api/espacios/horario/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
 
+                        //horario general del periodo: lo consulta el móvil sin sesión y
+                        //solo lectura; sigue protegido el endpoint administrativo de arriba
+                        .requestMatchers(HttpMethod.GET, "/api/horarios/publicos").permitAll()
+
                         //consultar las franjas pendientes y guardar asignaciones es exclusivo del panel administrativo
                         .requestMatchers(HttpMethod.GET, "/api/franjas/pendientes")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))

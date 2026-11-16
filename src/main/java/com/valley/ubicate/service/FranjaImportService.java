@@ -3,28 +3,23 @@ package com.valley.ubicate.service;
 import com.valley.ubicate.dto.FranjaImportDtos.Creada;
 import com.valley.ubicate.dto.FranjaImportDtos.FilaFranja;
 import com.valley.ubicate.dto.ImportacionDtos.ErrorFila;
-import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.BootstrapException;
 import com.valley.ubicate.exception.ImportacionInvalidaException;
 import com.valley.ubicate.model.AsignacionEspacio;
 import com.valley.ubicate.model.Asignatura;
-import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.FranjaAcademica;
 import com.valley.ubicate.model.Grupo;
 import com.valley.ubicate.model.PeriodoAcademico;
 import com.valley.ubicate.model.Programa;
 import com.valley.ubicate.model.Sede;
-import com.valley.ubicate.model.TipoEspacio;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.AsignaturaRepository;
-import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.FranjaAcademicaRepository;
 import com.valley.ubicate.repository.GrupoRepository;
 import com.valley.ubicate.repository.ProgramaRepository;
 import com.valley.ubicate.repository.SedeRepository;
-import com.valley.ubicate.repository.TipoEspacioRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
@@ -43,6 +38,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class FranjaImportService {
 
+    private static final String CUENTA_DE_PRUEBA = "@dev.ubicate.local";
+
     private final FranjasExcel excel;
     private final UsuarioRepository usuarios;
     private final SedeRepository sedes;
@@ -50,15 +47,14 @@ public class FranjaImportService {
     private final AsignaturaRepository asignaturas;
     private final GrupoRepository grupos;
     private final FranjaAcademicaRepository franjas;
-    private final EspacioRepository espacios;
-    private final TipoEspacioRepository tipos;
     private final AsignacionEspacioRepository asignaciones;
+    private final EspacioCatalogoService espacios;
     private final PeriodoAcademicoService periodoService;
 
     public FranjaImportService(FranjasExcel excel, UsuarioRepository usuarios, SedeRepository sedes,
             ProgramaRepository programas, AsignaturaRepository asignaturas, GrupoRepository grupos,
-            FranjaAcademicaRepository franjas, EspacioRepository espacios, TipoEspacioRepository tipos,
-            AsignacionEspacioRepository asignaciones, PeriodoAcademicoService periodoService) {
+            FranjaAcademicaRepository franjas, AsignacionEspacioRepository asignaciones,
+            EspacioCatalogoService espacios, PeriodoAcademicoService periodoService) {
         this.excel = excel;
         this.usuarios = usuarios;
         this.sedes = sedes;
@@ -66,9 +62,8 @@ public class FranjaImportService {
         this.asignaturas = asignaturas;
         this.grupos = grupos;
         this.franjas = franjas;
-        this.espacios = espacios;
-        this.tipos = tipos;
         this.asignaciones = asignaciones;
+        this.espacios = espacios;
         this.periodoService = periodoService;
     }
 
@@ -81,22 +76,28 @@ public class FranjaImportService {
     @Transactional
     public Creada importar(String actor, MultipartFile archivo) {
         Usuario admin = administrador(actor);
-        List<FilaFranja> filas = excel.leer(archivo);
+        FranjasExcel.Lectura lectura = excel.leer(archivo);
+        List<FilaFranja> filas = lectura.filas();
+        List<Integer> omitidas = lectura.omitidas();
         PeriodoAcademico periodo = periodoService.obtenerActual();
 
         Map<String, Sede> porSede = sedes.findAll().stream()
                 .collect(Collectors.toMap(s -> FranjasExcel.normalizar(s.getNombre()), Function.identity()));
-        Map<String, Usuario> porDocente = usuarios.findByRolNombre("DOCENTE").stream()
-                .collect(Collectors.toMap(u -> FranjasExcel.normalizar(u.getNombre()), Function.identity(), (a, b) -> a));
-        Map<String, TipoEspacio> porTipo = tipos.findAll().stream()
-                .collect(Collectors.toMap(t -> FranjasExcel.normalizar(t.getNombre()), Function.identity()));
-
-        var errores = new ArrayList<ErrorFila>();
+        IndiceDocentes indice = indiceDocentes();
+        Map<String, Usuario> porDocente = indice.indice();
+        List<ErrorFila> errores = new ArrayList<>();
         for (var f : filas) {
             if (!porSede.containsKey(FranjasExcel.normalizar(f.sede())))
                 errores.add(new ErrorFila(f.fila(), "SEDE", "Sede no registrada: " + f.sede()));
-            if (!porDocente.containsKey(FranjasExcel.normalizar(f.docente())))
-                errores.add(new ErrorFila(f.fila(), "DOCENTE", "Docente no registrado: " + f.docente()));
+            String clave = FranjasExcel.normalizar(f.docente());
+            if (!porDocente.containsKey(clave)) {
+                if (indice.ambiguos().containsKey(clave))
+                    errores.add(new ErrorFila(f.fila(), "DOCENTE",
+                            "Docente ambiguo, hay más de una cuenta con el nombre " + f.docente()
+                                    + ": " + String.join(", ", indice.ambiguos().get(clave))));
+                else
+                    errores.add(new ErrorFila(f.fila(), "DOCENTE", "Docente no registrado: " + f.docente()));
+            }
         }
         if (!errores.isEmpty()) throw new ImportacionInvalidaException(errores);
 
@@ -108,6 +109,7 @@ public class FranjaImportService {
         int conSalon = 0;
         int sinSalon = 0;
         int virtuales = 0;
+        List<Integer> colisiones = new ArrayList<>();
         Map<Integer, List<Rango>> ocupadosEnArchivo = new HashMap<>();
 
         for (List<FilaFranja> filasGrupo : gruposFilas.values()) {
@@ -121,12 +123,31 @@ public class FranjaImportService {
                     .orElseGet(() -> asignaturas.save(Asignatura.builder()
                             .codigo(primero.codigoAsignatura()).nombre(primero.nombreAsignatura()).build()));
 
-            String codigoGrupo = primero.codigoAsignatura() + "-" + docente.getId() + "-" + primero.semestre() + "-" + primero.jornada();
+            String codigoGrupo = claveGrupo(primero);
             Grupo grupo = grupos.findByCodigo(codigoGrupo).orElseGet(() -> grupos.save(Grupo.builder()
-                    .programa(programa).asignatura(asignatura).periodo(periodo).docente(docente).codigo(codigoGrupo)
+                    .programa(programa).asignatura(asignatura).periodo(periodo).docente(docente)
+                    .codigo(codigoGrupo).numeroGrupo(primero.numeroGrupo())
                     .cupo(primero.cupo()).jornada(primero.jornada())
                     .modalidad(primero.virtual() == null ? null : (primero.virtual() ? "VIRTUAL" : "PRESENCIAL"))
                     .semestre(primero.semestre()).requiereSalaSistemas(primero.requiereSalaSistemas()).build()));
+            //una reimportación actualiza los datos cambiantes del grupo en vez de
+            //crear un registro duplicado con el mismo código.
+            boolean cambio = grupo.getDocente() == null
+                    || !java.util.Objects.equals(docente.getId(), grupo.getDocente().getId())
+                    || !java.util.Objects.equals(primero.numeroGrupo(), grupo.getNumeroGrupo())
+                    || !java.util.Objects.equals(primero.cupo(), grupo.getCupo())
+                    || !java.util.Objects.equals(primero.jornada(), grupo.getJornada())
+                    || !java.util.Objects.equals(primero.semestre(), grupo.getSemestre())
+                    || grupo.isRequiereSalaSistemas() != primero.requiereSalaSistemas();
+            if (cambio) {
+                grupo.setDocente(docente);
+                grupo.setNumeroGrupo(primero.numeroGrupo());
+                grupo.setCupo(primero.cupo());
+                grupo.setJornada(primero.jornada());
+                grupo.setSemestre(primero.semestre());
+                grupo.setRequiereSalaSistemas(primero.requiereSalaSistemas());
+                grupos.save(grupo);
+            }
             totalGrupos++;
 
             for (FilaFranja f : filasGrupo) {
@@ -147,19 +168,24 @@ public class FranjaImportService {
                     continue;
                 }
 
-                Espacio espacio = espacios.findBySedeIdAndCodigo(sede.getId(), salon)
-                        .orElseGet(() -> espacios.save(crearEspacio(sede, porTipo, salon)));
+                //el espacio se crea o recupera con su bloque y piso para que la
+                //consulta pública pueda indicar cómo llegar al salón.
+                var espacio = espacios.crearSiNoExiste(sede, salon, f.lugar());
                 if (!asignaciones.existsByFranjaId(franja.getId())) {
-                    if (colisionEnArchivo(ocupadosEnArchivo, espacio.getId(), f.diaSemana(), f.horaInicio(), f.horaFin())) {
-                        errores.add(new ErrorFila(f.fila(), "SALON",
-                                "El salón " + salon + " ya está ocupado en ese día y horario dentro del archivo."));
-                        continue;
+                    boolean ocupado = colisionEnArchivo(ocupadosEnArchivo, espacio.getId(),
+                            f.diaSemana(), f.horaInicio(), f.horaFin());
+                    if (!ocupado) {
+                        var ocupadosBd = asignaciones.findEspaciosOcupadosPorAsignacion(
+                                List.of(espacio.getId()), LocalDate.now(), f.diaSemana(),
+                                f.horaInicio(), f.horaFin());
+                        ocupado = !ocupadosBd.isEmpty();
                     }
-                    var ocupadosBd = asignaciones.findEspaciosOcupadosPorAsignacion(
-                            List.of(espacio.getId()), LocalDate.now(), f.diaSemana(), f.horaInicio(), f.horaFin());
-                    if (!ocupadosBd.isEmpty()) {
-                        errores.add(new ErrorFila(f.fila(), "SALON",
-                                "El salón " + salon + " ya está ocupado en ese día y horario."));
+                    //el libro trae algunas aulas doblemente asignadas: la clase se
+                    //carga igual pero queda sin salón para que se resuelva después
+                    //en el panel de asignaciones, en vez de frenar toda la importación.
+                    if (ocupado) {
+                        sinSalon++;
+                        colisiones.add(f.fila());
                         continue;
                     }
                     asignaciones.save(AsignacionEspacio.builder()
@@ -173,26 +199,40 @@ public class FranjaImportService {
         }
 
         if (!errores.isEmpty()) throw new ImportacionInvalidaException(errores);
-        return new Creada(totalGrupos, totalFranjas, conSalon, sinSalon, virtuales);
+        return new Creada(totalGrupos, totalFranjas, conSalon, sinSalon, virtuales,
+                omitidas.size(), omitidas, colisiones);
     }
 
-    private Espacio crearEspacio(Sede sede, Map<String, TipoEspacio> porTipo, String salon) {
-        String tipo = inferirTipo(salon);
-        TipoEspacio tipoEspacio = porTipo.getOrDefault(tipo, porTipo.get("SALON"));
-        return Espacio.builder()
-                .sede(sede).tipoEspacio(tipoEspacio)
-                .codigo(salon).nombre(salon).estado(EstadoEspacio.DISPONIBLE)
-                .build();
+    //el nombre es la única pista que trae el libro: por eso se agrupan todas las
+    //cuentas docentes con ese nombre antes de decidir cuál usar.
+    private IndiceDocentes indiceDocentes() {
+        Map<String, List<Usuario>> agrupados = usuarios.findByRolNombre("DOCENTE").stream()
+                .collect(Collectors.groupingBy(u -> FranjasExcel.normalizar(u.getNombre())));
+        Map<String, Usuario> indice = new HashMap<>();
+        Map<String, List<String>> ambiguos = new HashMap<>();
+        for (var entrada : agrupados.entrySet()) {
+            List<Usuario> candidatos = entrada.getValue();
+            if (candidatos.size() == 1) {
+                indice.put(entrada.getKey(), candidatos.get(0));
+                continue;
+            }
+            List<Usuario> reales = candidatos.stream()
+                    .filter(u -> u.getCorreoInstitucional() == null
+                            || !u.getCorreoInstitucional().endsWith(CUENTA_DE_PRUEBA))
+                    .toList();
+            if (reales.size() == 1) {
+                indice.put(entrada.getKey(), reales.get(0));
+            } else if (reales.isEmpty()) {
+                //solo cuentas de prueba: se conserva la más antigua de forma estable
+                indice.put(entrada.getKey(), candidatos.get(0));
+            } else {
+                ambiguos.put(entrada.getKey(), reales.stream().map(Usuario::getCorreoInstitucional).sorted().toList());
+            }
+        }
+        return new IndiceDocentes(indice, ambiguos);
     }
 
-    private String inferirTipo(String salon) {
-        String s = FranjasExcel.normalizar(salon);
-        if (s.contains("SIS")) return "SALA DE SISTEMAS";
-        if (s.startsWith("LAB")) return "LABORATORIO";
-        if (s.startsWith("CANCHA")) return "CANCHA";
-        if (s.startsWith("GIMNASIO")) return "GIMNASIO";
-        return "SALON";
-    }
+    private record IndiceDocentes(Map<String, Usuario> indice, Map<String, List<String>> ambiguos) {}
 
     private boolean colisionEnArchivo(Map<Integer, List<Rango>> ocupados, Integer espacioId,
             Integer dia, LocalTime inicio, LocalTime fin) {
@@ -204,10 +244,13 @@ public class FranjaImportService {
         return false;
     }
 
+    //la identidad del grupo es plan + asignatura + número oficial (GR): con eso
+    //dos grupos de la misma materia (50 y 51) nunca se mezclan. El código se
+    //mantiene por debajo del límite de 50 caracteres de la columna.
     private static String claveGrupo(FilaFranja f) {
-        return FranjasExcel.normalizar(f.sede()) + "|" + FranjasExcel.normalizar(f.plan()) + "|"
-                + FranjasExcel.normalizar(f.jornada()) + "|" + f.semestre() + "|"
-                + FranjasExcel.normalizar(f.codigoAsignatura()) + "|" + FranjasExcel.normalizar(f.docente());
+        return FranjasExcel.normalizar(f.plan()) + "-"
+                + FranjasExcel.normalizar(f.codigoAsignatura()) + "-"
+                + FranjasExcel.normalizar(f.numeroGrupo());
     }
 
     private record Rango(Integer dia, LocalTime inicio, LocalTime fin) {}

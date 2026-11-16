@@ -84,4 +84,18 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             @Param("horaFin") LocalTime horaFin,
             @Param("docente") String docente,
             @Param("asignatura") String asignatura);
+
+    //consulta pública: la ubicación de cada franja del periodo, si la tiene.
+    //Se usa un LEFT JOIN porque una clase sin salón asignado también debe
+    //aparecer en el horario general.
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            JOIN FETCH a.franja f
+            JOIN FETCH a.espacio e
+            LEFT JOIN FETCH e.piso p
+            LEFT JOIN FETCH p.bloque b
+            LEFT JOIN FETCH e.sede s
+            WHERE f.grupo.periodo.id = :periodoId
+            """)
+    List<AsignacionEspacio> buscarPorPeriodo(@Param("periodoId") Integer periodoId);
 }

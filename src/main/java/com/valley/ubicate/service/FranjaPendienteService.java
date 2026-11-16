@@ -49,8 +49,14 @@ public class FranjaPendienteService {
         LocalTime finFiltro = horaFin != null ? horaFin : LocalTime.of(23, 59, 59);
 
         List<FranjaAcademica> pendientes = franjaAcademicaRepository.buscarCandidatasPendientes(
-                periodo.getId(), normalizar(docente), normalizar(asignatura),
-                normalizar(grupo), normalizar(programa), diaFiltro, inicioFiltro, finFiltro);
+                        periodo.getId(), normalizar(docente), normalizar(asignatura),
+                        normalizar(grupo), normalizar(programa), diaFiltro, inicioFiltro, finFiltro)
+                .stream()
+                //PAT=SI se importa como modalidad VIRTUAL: no hay salón que
+                //asignar aunque la franja no tenga una asignación_espacio.
+                .filter(f -> f.getGrupo() == null
+                        || !"VIRTUAL".equalsIgnoreCase(f.getGrupo().getModalidad()))
+                .toList();
 
         List<FranjaPendienteResponse> franjas = pendientes.stream()
                 .map(this::toResponse)

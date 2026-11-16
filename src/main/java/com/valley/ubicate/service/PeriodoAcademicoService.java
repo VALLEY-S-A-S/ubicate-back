@@ -37,6 +37,12 @@ public class PeriodoAcademicoService {
                 .orElseThrow(() -> new RecursoNoEncontradoException("No hay un periodo académico activo"));
     }
 
+    //consultas públicas: sin periodo activo se responde vacío en vez de 404.
+    @Transactional(readOnly = true)
+    public java.util.Optional<PeriodoAcademico> vigente() {
+        return buscar(LocalDate.now());
+    }
+
     // @juan david - valida una fecha contra el periodo vigente del servidor.
     public void validarFechaEnPeriodoActual(LocalDate fecha) {
         validarFechaEnPeriodoActual(fecha, LocalDate.now());
