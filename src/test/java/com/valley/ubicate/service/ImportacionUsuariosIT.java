@@ -21,7 +21,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 
-@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","spring.datasource.url=${TEST_DB_URL_B4:jdbc:tc:postgresql:18:///ubicate_b4}",
+@SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","test.db.reset=true","spring.datasource.url=${TEST_DB_URL_B4:jdbc:tc:postgresql:18:///ubicate_b4}",
     "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.testcontainers.jdbc.ContainerDatabaseDriver}",
     "spring.datasource.username=${TEST_DB_USERNAME:test}","spring.datasource.password=${TEST_DB_PASSWORD:test}",
     "spring.flyway.clean-disabled=false",
