@@ -118,6 +118,14 @@ public class SecurityConfig {
                         //solo lectura; sigue protegido el endpoint administrativo de arriba
                         .requestMatchers(HttpMethod.GET, "/api/horarios/publicos").permitAll()
 
+                        //@esteban moreno
+                        //mis horarios: el estudiante y el docente solo leen lo suyo y
+                        //la seleccion de grupos se guarda exclusivamente desde estudiantes
+                        .requestMatchers(HttpMethod.GET, "/api/horarios/mios")
+                        .hasAnyRole(RolesUsuario.HORARIOS_MIOS.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.PUT, "/api/horarios/seguimiento")
+                        .hasAnyRole(RolesUsuario.HORARIOS_SEGUIMIENTO.toArray(String[]::new))
+
                         //consultar las franjas pendientes y guardar asignaciones es exclusivo del panel administrativo
                         .requestMatchers(HttpMethod.GET, "/api/franjas/pendientes")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
