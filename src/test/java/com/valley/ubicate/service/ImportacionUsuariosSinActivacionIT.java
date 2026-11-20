@@ -47,7 +47,8 @@ class ImportacionUsuariosSinActivacionIT {
         var creada=importar();
         assertThat(creada.totalUsuarios()).isEqualTo(2);
         assertThat(count("usuario")).isEqualTo(3);
-        assertThat(count("importacion_usuario")).isEqualTo(2);
+        assertThat(count("importacion_usuario")).isEqualTo(1);
+        assertThat(count("importacion_usuario_fila")).isEqualTo(2);
         assertThat(count("envio_correo")).isZero();
         assertThat(count("token_verificacion")).isZero();
 
