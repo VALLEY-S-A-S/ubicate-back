@@ -9,8 +9,9 @@ import org.springframework.context.annotation.Bean;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class TestDatabaseResetConfig {
-    private static final Pattern TEST_DATABASE =
-            Pattern.compile("^jdbc:postgresql://[^/]+/ubicate_b[2-6](?:\\?.*)?$");
+    private static final Pattern TEST_DATABASE = Pattern.compile(
+            "^(?:jdbc:postgresql://[^/]+/ubicate_b[2-6]"
+                    + "|jdbc:tc:postgresql(?::[^:/?]+)?:///ubicate_b[2-6])(?:\\?.*)?$");
 
     @Bean
     @ConditionalOnProperty(name = "test.db.reset", havingValue = "true")

@@ -8,6 +8,7 @@ import java.time.*;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -24,12 +25,15 @@ public class ImportacionUsuariosService {
     private final UsuariosExcel excel;
     private final PasswordEncoder encoder;
     private final Clock clock;
+    private final boolean activacionEnImportacion;
 
     public ImportacionUsuariosService(UsuarioRepository usuarios, RolRepository roles,
             ImportacionUsuarioRepository importaciones, ImportacionUsuarioFilaRepository filas,
-            EnvioCorreoRepository correos, UsuariosExcel excel, PasswordEncoder encoder, Clock clock) {
+            EnvioCorreoRepository correos, UsuariosExcel excel, PasswordEncoder encoder, Clock clock,
+            @Value("${app.mail.activation-on-import:true}") boolean activacionEnImportacion) {
         this.usuarios = usuarios; this.roles = roles; this.importaciones = importaciones;
         this.filas = filas; this.correos = correos; this.excel = excel; this.encoder = encoder; this.clock = clock;
+        this.activacionEnImportacion = activacionEnImportacion;
     }
 
     private Usuario administrador(String actor) {
@@ -70,7 +74,9 @@ public class ImportacionUsuariosService {
                     .estadoUsuario(EstadoUsuario.CREADO).requiereDefinirContrasenia(true)
                     .tokenVersion(0).notificacionesActivas(true).build());
             var fila = filas.save(ImportacionUsuarioFila.builder().importacion(lote).numeroFila(dato.fila()).itemOrigen(dato.item().isBlank() ? null : dato.item()).usuario(usuario).build());
-            correos.save(tarea(usuario, fila, now));
+            // Sin activacion en lote no se crea tarea: el detalle muestra SIN_ENVIO y
+            // cada cuenta sigue pudiendo pedir su correo desde el login.
+            if (activacionEnImportacion) correos.save(tarea(usuario, fila, now));
         }
         // Forzar también las restricciones diferidas por Hibernate antes de responder.
         correos.flush();
