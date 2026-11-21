@@ -62,6 +62,9 @@ class ReservaServiceTest {
     @Mock
     private AseoNotificacionService aseoNotificacionService;
 
+    @Mock
+    private ReservaMailQueueService reservaMailQueueService;
+
     @InjectMocks
     private ReservaService reservaService;
 
@@ -254,6 +257,7 @@ class ReservaServiceTest {
         assertThat(response.getEstado()).isEqualTo("CANCELADA");
         assertThat(response.getCanceladaEn()).isNotNull();
         assertThat(reserva.getEstado()).isEqualTo("CANCELADA");
+        verify(reservaMailQueueService).cancelarPendientesPorReserva(7);
     }
 
     @Test
@@ -286,6 +290,7 @@ class ReservaServiceTest {
         assertThat(response.getLiberadaEn()).isNotNull();
         assertThat(reserva.getEstado()).isEqualTo("LIBERADA");
         assertThat(reserva.getLiberadaEn()).isNotNull();
+        verify(reservaMailQueueService).cancelarPendientesPorReserva(7);
     }
 
     @Test
