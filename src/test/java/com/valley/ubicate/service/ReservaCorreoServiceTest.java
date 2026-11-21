@@ -140,8 +140,8 @@ class ReservaCorreoServiceTest {
 
         assertThat(mensajes.values()).allSatisfy(mensaje -> {
             assertThat(mensaje.incluirLogo()).isTrue();
-            assertThat(mensaje.logoRecurso()).isEqualTo(ReservaConfirmacionCorreoPlantilla.LOGO_RECURSO);
-            assertThat(mensaje.logoContentId()).isEqualTo(ReservaConfirmacionCorreoPlantilla.LOGO_CONTENT_ID);
+            assertThat(mensaje.logoRecurso()).isEqualTo(CorreoUbicatePlantilla.LOGO_RECURSO);
+            assertThat(mensaje.logoContentId()).isEqualTo(CorreoUbicatePlantilla.LOGO_CONTENT_ID);
         });
     }
 

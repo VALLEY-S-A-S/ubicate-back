@@ -182,11 +182,15 @@ public class ReservaCorreoService {
             String asuntoBase, String introduccion, String saludo, String nota) {
         String asunto = asuntoBase + ": " + datos.espacioNombre() + " · " + FECHA.format(datos.inicio());
         String texto = construirTexto(datos, introduccion);
-        String html = ReservaConfirmacionCorreoPlantilla.documento(asuntoBase, saludo, introduccion,
-                detalleReserva(datos), nota, frontendUrl);
-        return new CorreoMensaje(destinatario, asunto, texto, html, true,
-                ReservaConfirmacionCorreoPlantilla.LOGO_RECURSO,
-                ReservaConfirmacionCorreoPlantilla.LOGO_CONTENT_ID);
+        String html = CorreoUbicatePlantilla.builder(asuntoBase)
+                .saludo(saludo)
+                .introduccion(introduccion)
+                .detalle("Estos son los datos registrados para la reserva:",
+                        "Información de la reserva", "Confirmada", detalleReserva(datos))
+                .nota("¿Qué sigue?", nota)
+                .boton("Ingresar a Ubícate", frontendUrl)
+                .render();
+        return CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html);
     }
 
     private String saludo(ReservaCorreo datos) {
@@ -213,13 +217,17 @@ public class ReservaCorreoService {
     private void enviarPersonal(ReservaCorreo datos) {
         Set<String> destinatarios = new LinkedHashSet<>();
         agregarCorreo(destinatarios, datos.solicitanteCorreo());
-        enviar(datos, destinatarios, "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.");
+        enviar(datos, destinatarios, "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.",
+                saludo(datos), "Recordatorio",
+                "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
     }
 
     private void enviarOperativo(ReservaCorreo datos) {
         String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
         enviar(datos, destinatariosOperativos(datos), "Apertura de espacio en 10 minutos",
-                "La reserva de " + espacio + " comienza en 10 minutos. Prepara la apertura del espacio.");
+                "La reserva de " + espacio + " comienza en 10 minutos. Prepara la apertura del espacio.",
+                "Hola,", "Apertura",
+                "Ten presente esta reserva para la preparación y apertura del espacio.");
     }
 
     private void programar(Reserva reserva, java.util.function.Consumer<ReservaCorreo> envio) {
@@ -240,16 +248,24 @@ public class ReservaCorreoService {
         }
     }
 
-    private void enviar(ReservaCorreo datos, Set<String> destinatarios, String asuntoBase, String introduccion) {
+    private void enviar(ReservaCorreo datos, Set<String> destinatarios, String asuntoBase,
+            String introduccion, String saludo, String etiqueta, String nota) {
         if (destinatarios.isEmpty()) {
             return;
         }
         String asunto = asuntoBase + ": " + datos.espacioNombre() + " · " + FECHA.format(datos.inicio());
         String texto = construirTexto(datos, introduccion);
-        String html = construirHtml(datos, asuntoBase, introduccion);
+        String html = CorreoUbicatePlantilla.builder(asuntoBase)
+                .saludo(saludo)
+                .introduccion(introduccion)
+                .detalle("Estos son los datos de la reserva:",
+                        "Información de la reserva", etiqueta, detalleReserva(datos))
+                .nota("¿Qué sigue?", nota)
+                .boton("Ingresar a Ubícate", frontendUrl)
+                .render();
         for (String destinatario : destinatarios) {
             try {
-                correoTransport.enviar(new CorreoMensaje(destinatario, asunto, texto, html, true));
+                correoTransport.enviar(CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html));
                 log.info("Correo de reserva {} enviado a {}", datos.reservaId(), ocultar(destinatario));
             } catch (Exception e) {
                 registrarFalloEnvio(datos.reservaId(), destinatario, e);
@@ -408,20 +424,6 @@ public class ReservaCorreoService {
                 + "Solicitante: " + datos.solicitanteNombre() + "\n"
                 + "Descripción: " + (datos.descripcion() == null ? "Sin descripción" : datos.descripcion()) + "\n\n"
                 + "Ubícate Univalle";
-    }
-
-    private String construirHtml(ReservaCorreo datos, String asuntoBase, String introduccion) {
-        Map<String, String> detalle = new LinkedHashMap<>();
-        detalle.put("Espacio", datos.espacioNombre());
-        detalle.put("Ubicación", ubicacion(datos));
-        detalle.put("Fecha", FECHA.format(datos.inicio()));
-        detalle.put("Hora", HORA.format(datos.inicio()) + " - " + HORA.format(datos.fin()));
-        detalle.put("Solicitante", datos.solicitanteNombre());
-        detalle.put("Descripción", datos.descripcion() == null ? "Sin descripción" : datos.descripcion());
-        String cuerpo = CorreoPlantilla.parrafo(introduccion)
-                + CorreoPlantilla.tabla(detalle)
-                + CorreoPlantilla.parrafo("Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
-        return CorreoPlantilla.documento(asuntoBase, cuerpo);
     }
 
     private String ubicacion(ReservaCorreo datos) {

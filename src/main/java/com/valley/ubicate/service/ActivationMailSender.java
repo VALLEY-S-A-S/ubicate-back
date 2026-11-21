@@ -1,5 +1,8 @@
 package com.valley.ubicate.service;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -19,17 +22,21 @@ public class ActivationMailSender {
                 + "Define tu contraseña para activarla:\n" + dispatch.enlace()
                 + "\n\nEl enlace vence en 24 horas y solo puede utilizarse una vez. "
                 + "Si no reconoces esta cuenta, puedes ignorar este mensaje.";
-        String html = CorreoPlantilla.documento("Activa tu cuenta",
-                CorreoPlantilla.parrafo("Hola " + nombre + ",")
-                        + CorreoPlantilla.parrafo("Tu cuenta de Ubícate Univalle está lista. Define tu contraseña para activarla.")
-                        + CorreoPlantilla.boton(dispatch.enlace(), "Activar cuenta y definir contraseña")
-                        + CorreoPlantilla.parrafo("El enlace vence en 24 horas y solo puede utilizarse una vez.")
-                        + CorreoPlantilla.parrafo("Si no reconoces esta cuenta, puedes ignorar este mensaje."));
-        transport.enviar(new CorreoMensaje(
+        Map<String, String> detalle = new LinkedHashMap<>();
+        detalle.put("Correo", dispatch.correo());
+        detalle.put("Vigencia del enlace", "24 horas");
+        String html = CorreoUbicatePlantilla.builder("Activa tu cuenta")
+                .saludo("Hola " + nombre + ",")
+                .introduccion("Tu cuenta de Ubícate Univalle está lista. Define tu contraseña para activarla.")
+                .detalle("Estos son los datos de tu cuenta:", "Información de la cuenta", "Activación", detalle)
+                .nota("Importante", "El enlace vence en 24 horas y solo puede utilizarse una vez. "
+                        + "Si no reconoces esta cuenta, puedes ignorar este mensaje.")
+                .boton("Activar cuenta y definir contraseña", dispatch.enlace())
+                .render();
+        transport.enviar(CorreoUbicatePlantilla.mensaje(
                 dispatch.correo(),
                 "Activa tu cuenta en Ubícate Univalle",
                 texto,
-                html,
-                true));
+                html));
     }
 }

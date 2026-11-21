@@ -9,6 +9,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,17 +39,20 @@ public class AseoNotificacionService {
     private final UsuarioRepository usuarioRepository;
     private final AsignacionEspacioRepository asignacionRepository;
     private final CorreoTransport correoTransport;
+    private final String frontendUrl;
 
     public AseoNotificacionService(OcupacionEspacioRepository ocupacionRepository,
             NotificacionRepository notificacionRepository,
             UsuarioRepository usuarioRepository,
             AsignacionEspacioRepository asignacionRepository,
-            CorreoTransport correoTransport) {
+            CorreoTransport correoTransport,
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.ocupacionRepository = ocupacionRepository;
         this.notificacionRepository = notificacionRepository;
         this.usuarioRepository = usuarioRepository;
         this.asignacionRepository = asignacionRepository;
         this.correoTransport = correoTransport;
+        this.frontendUrl = frontendUrl;
     }
 
     @Transactional
@@ -177,17 +181,19 @@ public class AseoNotificacionService {
             detalle.put("Espacio", espacio);
             detalle.put("Inicio", HORA.format(ocupacion.getInicio()));
             detalle.put("Fin", HORA.format(ocupacion.getFin()));
-            String cuerpo = CorreoPlantilla.parrafo("Hola " + destinatario.getNombre() + ",")
-                    + CorreoPlantilla.parrafo(mensaje)
-                    + CorreoPlantilla.tabla(detalle)
-                    + CorreoPlantilla.parrafo("Por favor programa el aseo del espacio.");
-            String html = CorreoPlantilla.documento("Aviso de aseo", cuerpo);
-            correoTransport.enviar(new CorreoMensaje(
+            String html = CorreoUbicatePlantilla.builder("Aviso de aseo")
+                    .saludo("Hola " + destinatario.getNombre() + ",")
+                    .introduccion(mensaje)
+                    .detalle("Estos son los datos del espacio:", "Información del espacio",
+                            "Aseo", detalle)
+                    .nota("¿Qué sigue?", "Por favor programa el aseo del espacio.")
+                    .boton("Ingresar a Ubícate", frontendUrl)
+                    .render();
+            correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     destinatario.getCorreoInstitucional(),
                     "Aseo pendiente: " + espacio,
                     mensaje + "\n\nEspacio: " + espacio,
-                    html,
-                    true));
+                    html));
         } catch (Exception e) {
             log.warn("Fallo al enviar aviso de aseo a {}: {}", destinatario.getCorreoInstitucional(),
                     e.getClass().getSimpleName());
