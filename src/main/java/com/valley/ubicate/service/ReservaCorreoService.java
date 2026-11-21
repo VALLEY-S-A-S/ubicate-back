@@ -31,15 +31,18 @@ public class ReservaCorreoService {
     private final UsuarioRepository usuarioRepository;
     private final Set<String> rolesNotificacion;
     private final List<String> correosNotificacion;
+    private final String frontendUrl;
 
     public ReservaCorreoService(CorreoTransport correoTransport,
             UsuarioRepository usuarioRepository,
             @Value("${app.reservas.roles-notificacion:ADMIN,ADMINISTRADOR,LOGISTICA}") String roles,
-            @Value("${app.reservas.correos-notificacion:}") String correos) {
+            @Value("${app.reservas.correos-notificacion:}") String correos,
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.correoTransport = correoTransport;
         this.usuarioRepository = usuarioRepository;
         this.rolesNotificacion = parsearRoles(roles);
         this.correosNotificacion = parsearCorreos(correos);
+        this.frontendUrl = frontendUrl;
     }
 
     public ReservaCorreo datosDe(Reserva reserva) {
@@ -59,7 +62,13 @@ public class ReservaCorreoService {
     }
 
     public void programarConfirmacion(Reserva reserva) {
-        programar(reserva, this::enviarConfirmacion);
+        ReservaCorreo datos = datosDe(reserva);
+        // Igual que en reportes, resolvemos los destinatarios dentro de la
+        // transaccion. Asi el callback posterior al commit solo envia el
+        // correo y no depende del EntityManager ya cerrado.
+        Set<String> personales = destinatariosPersonales(datos);
+        Set<String> operativos = destinatariosOperativosSeguros(datos);
+        programar(datos, () -> enviarConfirmacion(datos, personales, operativos));
     }
 
     public void programarRecordatorio(Reserva reserva) {
@@ -67,7 +76,67 @@ public class ReservaCorreoService {
     }
 
     public void enviarConfirmacion(ReservaCorreo datos) {
-        enviar(datos, "Reserva confirmada", "Tu reserva quedó confirmada.");
+        enviarConfirmacion(datos, destinatariosPersonales(datos), destinatariosOperativosSeguros(datos));
+    }
+
+    private void enviarConfirmacion(ReservaCorreo datos, Set<String> personales,
+            Set<String> operativos) {
+        enviarConfirmacionPersonal(datos, personales);
+        enviarConfirmacionOperativa(datos, operativos);
+    }
+
+    private void enviarConfirmacionPersonal(ReservaCorreo datos, Set<String> destinatarios) {
+        enviarConfirmacion(datos, destinatarios,
+                "Reserva confirmada",
+                "Tu reserva quedó confirmada.",
+                saludo(datos),
+                "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
+    }
+
+    private void enviarConfirmacionOperativa(ReservaCorreo datos, Set<String> destinatarios) {
+        String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
+        enviarConfirmacion(datos, destinatarios,
+                "Nueva reserva registrada",
+                "Se registró una nueva reserva para " + espacio + ".",
+                "Hola,",
+                "Ten presente esta reserva para la preparación y apertura del espacio.");
+    }
+
+    private void enviarConfirmacion(ReservaCorreo datos, Set<String> destinatarios,
+            String asuntoBase, String introduccion, String saludo, String nota) {
+        if (destinatarios.isEmpty()) {
+            return;
+        }
+        String asunto = asuntoBase + ": " + datos.espacioNombre() + " · " + FECHA.format(datos.inicio());
+        String texto = construirTexto(datos, introduccion);
+        String html = ReservaConfirmacionCorreoPlantilla.documento(asuntoBase, saludo, introduccion,
+                detalleReserva(datos), nota, frontendUrl);
+        for (String destinatario : destinatarios) {
+            try {
+                correoTransport.enviar(new CorreoMensaje(destinatario, asunto, texto, html, true,
+                        ReservaConfirmacionCorreoPlantilla.LOGO_RECURSO,
+                        ReservaConfirmacionCorreoPlantilla.LOGO_CONTENT_ID));
+            } catch (Exception e) {
+                log.warn("Fallo al enviar correo de reserva {} a {}: {}", datos.reservaId(),
+                        destinatario, e.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private String saludo(ReservaCorreo datos) {
+        String nombre = datos.solicitanteNombre();
+        return nombre == null || nombre.isBlank() ? "Hola," : "Hola " + nombre + ",";
+    }
+
+    private Map<String, String> detalleReserva(ReservaCorreo datos) {
+        Map<String, String> detalle = new LinkedHashMap<>();
+        detalle.put("Espacio", datos.espacioNombre());
+        detalle.put("Ubicación", ubicacion(datos));
+        detalle.put("Fecha", FECHA.format(datos.inicio()));
+        detalle.put("Hora", HORA.format(datos.inicio()) + " - " + HORA.format(datos.fin()));
+        detalle.put("Solicitante", datos.solicitanteNombre());
+        detalle.put("Descripción", datos.descripcion() == null ? "Sin descripción" : datos.descripcion());
+        return detalle;
     }
 
     public void enviarRecordatorio(ReservaCorreo datos) {
@@ -89,20 +158,20 @@ public class ReservaCorreoService {
 
     private void programar(Reserva reserva, java.util.function.Consumer<ReservaCorreo> envio) {
         ReservaCorreo datos = datosDe(reserva);
+        programar(datos, () -> envio.accept(datos));
+    }
+
+    private void programar(ReservaCorreo datos, Runnable envio) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    envio.accept(datos);
+                    envio.run();
                 }
             });
         } else {
-            envio.accept(datos);
+            envio.run();
         }
-    }
-
-    private void enviar(ReservaCorreo datos, String asuntoBase, String introduccion) {
-        enviar(datos, destinatarios(datos), asuntoBase, introduccion);
     }
 
     private void enviar(ReservaCorreo datos, Set<String> destinatarios, String asuntoBase, String introduccion) {
@@ -122,17 +191,20 @@ public class ReservaCorreoService {
         }
     }
 
-    private Set<String> destinatarios(ReservaCorreo datos) {
+    private Set<String> destinatariosPersonales(ReservaCorreo datos) {
         Set<String> destinatarios = new LinkedHashSet<>();
         agregarCorreo(destinatarios, datos.solicitanteCorreo());
-        correosNotificacion.forEach(correo -> agregarCorreo(destinatarios, correo));
-        if (datos.sedeId() != null && !rolesNotificacion.isEmpty()) {
-            List<Usuario> usuarios = usuarioRepository.findNotificables(
-                    datos.sedeId(), rolesNotificacion, datos.solicitanteId());
-            usuarios.stream().map(Usuario::getCorreoInstitucional)
-                    .forEach(correo -> agregarCorreo(destinatarios, correo));
-        }
         return destinatarios;
+    }
+
+    private Set<String> destinatariosOperativosSeguros(ReservaCorreo datos) {
+        try {
+            return destinatariosOperativos(datos);
+        } catch (RuntimeException e) {
+            log.warn("No se pudieron resolver los destinatarios operativos de la reserva {}: {}",
+                    datos.reservaId(), e.getClass().getSimpleName());
+            return Set.of();
+        }
     }
 
     private Set<String> destinatariosOperativos(ReservaCorreo datos) {
