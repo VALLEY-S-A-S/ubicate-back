@@ -65,4 +65,44 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
               AND f.diaSemana BETWEEN 1 AND 7
             """)
     List<FranjaAcademica> buscarPorPeriodo(@Param("periodoId") Integer periodoId);
+
+    //@esteban moreno
+    //franjas de un dia de los grupos que el estudiante sigue en el periodo
+    //vigente, con datos academicos completos; el exists resuelve la
+    //seleccion guardada en matricula sin traer filas de mas
+    @Query("""
+            SELECT f FROM FranjaAcademica f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura a
+            JOIN FETCH g.docente d
+            JOIN FETCH g.periodo p
+            WHERE p.id = :periodoId
+              AND f.diaSemana = :diaSemana
+              AND EXISTS (
+                    SELECT m.id FROM Matricula m
+                    WHERE m.grupo.id = g.id
+                      AND m.estudiante.id = :estudianteId)
+            ORDER BY f.horaInicio ASC
+            """)
+    List<FranjaAcademica> findDelEstudianteDia(@Param("estudianteId") Integer estudianteId,
+            @Param("periodoId") Integer periodoId,
+            @Param("diaSemana") Integer diaSemana);
+
+    //@esteban moreno
+    //franjas de un dia de los grupos que tienen al docente autenticado en el
+    //periodo vigente; el docente no usa matricula, solo su usuario en grupo
+    @Query("""
+            SELECT f FROM FranjaAcademica f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura a
+            JOIN FETCH g.docente d
+            JOIN FETCH g.periodo p
+            WHERE p.id = :periodoId
+              AND f.diaSemana = :diaSemana
+              AND d.id = :docenteId
+            ORDER BY f.horaInicio ASC
+            """)
+    List<FranjaAcademica> findDelDocenteDia(@Param("docenteId") Integer docenteId,
+            @Param("periodoId") Integer periodoId,
+            @Param("diaSemana") Integer diaSemana);
 }

@@ -33,7 +33,7 @@ public class SmtpCorreoTransport implements CorreoTransport {
         helper.setSubject(mensaje.asunto());
         helper.setText(mensaje.texto(), mensaje.html());
         if (mensaje.incluirLogo()) {
-            helper.addInline("logoUbicate", new ClassPathResource("logo-ubicate.png"));
+            helper.addInline(mensaje.logoContentId(), new ClassPathResource(mensaje.logoRecurso()));
         }
         mailSender.send(message);
         if (sendDelayMs > 0) {

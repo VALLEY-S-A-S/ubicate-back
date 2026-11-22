@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -41,15 +42,18 @@ public class NotificacionService {
     private final UsuarioRepository usuarioRepository;
     private final EvidenciaReporteRepository evidenciaRepository;
     private final CorreoTransport correoTransport;
+    private final String frontendUrl;
 
     public NotificacionService(NotificacionReporteRepository notificacionRepository,
             UsuarioRepository usuarioRepository,
             EvidenciaReporteRepository evidenciaRepository,
-            CorreoTransport correoTransport) {
+            CorreoTransport correoTransport,
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.notificacionRepository = notificacionRepository;
         this.usuarioRepository = usuarioRepository;
         this.evidenciaRepository = evidenciaRepository;
         this.correoTransport = correoTransport;
+        this.frontendUrl = frontendUrl;
     }
 
     @Transactional
@@ -108,13 +112,16 @@ public class NotificacionService {
                     + "Descripción: " + reporte.getDescripcion() + "\n"
                     + "Reportado por: " + reporte.getReportadoPor().getNombre() + "\n\n"
                     + "Ingresa a Ubícate Univalle para atenderlo.";
-            String cuerpo = CorreoPlantilla.parrafo("Hola " + destinatario.getNombre() + ",")
-                    + CorreoPlantilla.parrafo("Se registró un nuevo reporte en " + ubicacion + ".")
-                    + CorreoPlantilla.tabla(detalle)
-                    + CorreoPlantilla.parrafo("Ingresa a Ubícate Univalle para atenderlo.");
-            String html = CorreoPlantilla.documento("Nuevo reporte registrado", cuerpo);
-            correoTransport.enviar(new CorreoMensaje(
-                    destinatario.getCorreoInstitucional(), asunto, texto, html, true));
+            String html = CorreoUbicatePlantilla.builder("Nuevo reporte registrado")
+                    .saludo("Hola " + destinatario.getNombre() + ",")
+                    .introduccion("Se registró un nuevo reporte en " + ubicacion + ".")
+                    .detalle("Estos son los datos del reporte:", "Información del reporte",
+                            "Nuevo reporte", detalle)
+                    .nota("¿Qué sigue?", "Ingresa a Ubícate Univalle para atenderlo.")
+                    .boton("Ingresar a Ubícate", frontendUrl)
+                    .render();
+            correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
+                    destinatario.getCorreoInstitucional(), asunto, texto, html));
         } catch (Exception e) {
             log.warn("Fallo al enviar correo de reporte {} a {}: {}", notificacion.getReporte().getId(),
                     notificacion.getDestinatario().getCorreoInstitucional(), e.getClass().getSimpleName());

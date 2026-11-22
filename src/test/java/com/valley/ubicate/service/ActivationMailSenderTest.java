@@ -35,6 +35,8 @@ class ActivationMailSenderTest {
                 .doesNotContain("<script>");
         assertThat(mensaje.texto()).contains(dispatch.enlace(), "Define tu contraseña");
         assertThat(mensaje.incluirLogo()).isTrue();
+        assertThat(mensaje.logoRecurso()).isEqualTo(CorreoUbicatePlantilla.LOGO_RECURSO);
+        assertThat(mensaje.logoContentId()).isEqualTo(CorreoUbicatePlantilla.LOGO_CONTENT_ID);
     }
 
     @Test

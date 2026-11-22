@@ -15,6 +15,12 @@ public final class RolesUsuario {
     public static final Set<String> REPORTES_PENDIENTES = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
     public static final Set<String> REPORTES_COMPLETAR = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
     public static final Set<String> ASEO = Set.of("LOGISTICA");
+    //@esteban moreno
+    //mis horarios: lectura del horario propio para estudiantes y docentes
+    public static final Set<String> HORARIOS_MIOS = Set.of("ESTUDIANTE", "DOCENTE");
+    //@esteban moreno
+    //seguimiento de grupos: solo el estudiante guarda su propia seleccion
+    public static final Set<String> HORARIOS_SEGUIMIENTO = Set.of("ESTUDIANTE");
     private RolesUsuario() {}
 
     public static boolean conocido(String rol) { return rol != null && CONOCIDOS.contains(rol); }

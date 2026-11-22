@@ -2,6 +2,7 @@ package com.valley.ubicate.repository;
 
 import com.valley.ubicate.model.Matricula;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -19,4 +20,32 @@ public interface MatriculaRepository extends JpaRepository<Matricula, Integer> {
             ORDER BY p.fechaInicio DESC
             """)
     List<String> findProgramasByEstudianteId(@Param("usuarioId") Integer usuarioId);
+
+    //@esteban moreno
+    //ids de los grupos que el estudiante sigue en el periodo indicado; es la
+    //seleccion que la pantalla "mis horarios" guarda y reemplaza en matricula
+    @Query("""
+            SELECT m.grupo.id
+            FROM Matricula m
+            WHERE m.estudiante.id = :estudianteId
+              AND m.grupo.periodo.id = :periodoId
+            ORDER BY m.grupo.id
+            """)
+    List<Integer> findGruposSeguidos(@Param("estudianteId") Integer estudianteId,
+            @Param("periodoId") Integer periodoId);
+
+    //@esteban moreno
+    //borra del estudiante y del periodo las filas que quedaron fuera de la
+    //lista enviada; solo corre dentro de la transaccion del PUT de seguimiento
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            DELETE FROM Matricula m
+            WHERE m.estudiante.id = :estudianteId
+              AND m.grupo.id IN (
+                    SELECT g.id FROM Grupo g WHERE g.periodo.id = :periodoId)
+              AND m.grupo.id IN :grupoIds
+            """)
+    int eliminarSeguimiento(@Param("estudianteId") Integer estudianteId,
+            @Param("periodoId") Integer periodoId,
+            @Param("grupoIds") java.util.Collection<Integer> grupoIds);
 }

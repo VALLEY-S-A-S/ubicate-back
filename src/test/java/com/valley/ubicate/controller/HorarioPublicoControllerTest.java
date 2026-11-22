@@ -51,6 +51,7 @@ class HorarioPublicoControllerTest {
         mockMvc.perform(get("/api/horarios/publicos"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contenido[0].asignatura").value("MATEMÁTICAS BÁSICAS"))
+                .andExpect(jsonPath("$.contenido[0].grupoId").value(42))
                 .andExpect(jsonPath("$.contenido[0].grupo").value("50"))
                 .andExpect(jsonPath("$.contenido[0].docente").value("EDWIN LOAIZA ACUÑA"))
                 .andExpect(jsonPath("$.contenido[0].diaNombre").value("Lunes"))
@@ -88,7 +89,7 @@ class HorarioPublicoControllerTest {
     private Respuesta respuesta() {
         return new Respuesta(List.of(new Clase(
                 1, "Lunes", LocalTime.of(7, 0), LocalTime.of(9, 0), "AM",
-                "MATEMÁTICAS BÁSICAS", "111023C", "50", "2135-111023C-50",
+                "MATEMÁTICAS BÁSICAS", "111023C", 42, "50", "2135-111023C-50",
                 "EDWIN LOAIZA ACUÑA", "Palmira", "109", "Bloque A", 1,
                 "PRESENCIAL", "2026-2")), 0, 50, 1, 1, null);
     }

@@ -40,7 +40,16 @@ public class PeriodoAcademicoService {
     //consultas públicas: sin periodo activo se responde vacío en vez de 404.
     @Transactional(readOnly = true)
     public java.util.Optional<PeriodoAcademico> vigente() {
-        return buscar(LocalDate.now());
+        return vigente(LocalDate.now());
+    }
+
+    //@esteban moreno
+    //consulta el periodo vigente con una fecha de referencia, para que el
+    //horario personal resuelva "hoy" con la zona de Bogota y no con la del
+    //servidor; sin periodo para esa fecha devuelve vacio
+    @Transactional(readOnly = true)
+    public java.util.Optional<PeriodoAcademico> vigente(LocalDate fecha) {
+        return buscar(fecha);
     }
 
     // @juan david - valida una fecha contra el periodo vigente del servidor.

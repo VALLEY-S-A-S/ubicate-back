@@ -120,6 +120,7 @@ public class HorarioPublicoService {
                 franja.getFranja(),
                 grupo.getAsignatura().getNombre(),
                 grupo.getAsignatura().getCodigo(),
+                grupo.getId(),
                 grupo.getNumeroGrupo(),
                 grupo.getCodigo(),
                 grupo.getDocente().getNombre(),

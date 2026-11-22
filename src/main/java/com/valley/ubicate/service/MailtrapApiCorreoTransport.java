@@ -36,7 +36,7 @@ public class MailtrapApiCorreoTransport implements CorreoTransport {
         body.put("text", mensaje.texto());
         body.put("html", mensaje.html());
         if (mensaje.incluirLogo()) {
-            body.put("attachments", List.of(logoAdjunto()));
+            body.put("attachments", List.of(logoAdjunto(mensaje)));
         }
 
         restClient.post()
@@ -48,15 +48,15 @@ public class MailtrapApiCorreoTransport implements CorreoTransport {
                 .toBodilessEntity();
     }
 
-    private Map<String, Object> logoAdjunto() {
+    private Map<String, Object> logoAdjunto(CorreoMensaje mensaje) {
         try {
-            byte[] bytes = new ClassPathResource("logo-ubicate.png").getInputStream().readAllBytes();
+            byte[] bytes = new ClassPathResource(mensaje.logoRecurso()).getInputStream().readAllBytes();
             return Map.of(
                     "content", Base64.getEncoder().encodeToString(bytes),
-                    "filename", "logo-ubicate.png",
+                    "filename", mensaje.logoRecurso(),
                     "type", "image/png",
                     "disposition", "inline",
-                    "content_id", "logoUbicate");
+                    "content_id", mensaje.logoContentId());
         } catch (IOException e) {
             throw new IllegalStateException("No se pudo cargar el encabezado del correo", e);
         }

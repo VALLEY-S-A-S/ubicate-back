@@ -4,6 +4,8 @@ import com.valley.ubicate.model.EnvioCorreo;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.EnvioCorreoRepository;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -35,13 +37,13 @@ public class EmailService {
         String enlace = appBaseUrl + "/api/auth/verify?token=" + token;
         EnvioCorreo envio = envioCorreoRepository.findById(dispatch.envioId()).orElseThrow();
         try {
-            String htmlContent = buildHtmlContent(usuario.getNombre(), enlace);
-            correoTransport.enviar(new CorreoMensaje(
+            String htmlContent = buildHtmlContent(usuario.getNombre(),
+                    usuario.getCorreoInstitucional(), enlace);
+            correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     usuario.getCorreoInstitucional(),
                     "Verifica tu cuenta en ubicate",
                     "Verifica tu cuenta en Ubícate Univalle: " + enlace,
-                    htmlContent,
-                    true));
+                    htmlContent));
             envio.setEstado("ENVIADO");
             envio.setEnviadoEn(LocalDateTime.now());
             envio.setError(null);
@@ -54,18 +56,18 @@ public class EmailService {
         }
     }
 
-    private String buildHtmlContent(String nombre, String enlace) {
-        String enlaceSeguro = org.springframework.web.util.HtmlUtils.htmlEscape(enlace != null ? enlace : "#");
-        String cuerpo = CorreoPlantilla.parrafo("Hola " + (nombre != null ? nombre : "") + ",")
-                + CorreoPlantilla.parrafoHtml(
-                        "Gracias por registrarte en <strong>Ubícate Univalle</strong>. Para activar y verificar tu cuenta, confirma tu correo electrónico.")
-                + CorreoPlantilla.parrafo("Este paso es necesario para garantizar la seguridad de tu cuenta y completar tu proceso de registro.")
-                + CorreoPlantilla.boton(enlace, "Verificar mi cuenta")
-                + CorreoPlantilla.parrafo("Si el botón no funciona, copia y pega el siguiente enlace en tu navegador:")
-                + CorreoPlantilla.parrafoHtml("<a href=\"" + enlaceSeguro
-                        + "\" style=\"color:#C62828;text-decoration:underline;word-break:break-all;\">"
-                        + enlaceSeguro + "</a>")
-                + CorreoPlantilla.parrafo("El enlace expira en 24 horas. Si no solicitaste este registro, puedes ignorar este mensaje.");
-        return CorreoPlantilla.documento("Verifica tu cuenta", cuerpo);
+    private String buildHtmlContent(String nombre, String correo, String enlace) {
+        Map<String, String> detalle = new LinkedHashMap<>();
+        detalle.put("Correo", correo);
+        detalle.put("Vigencia del enlace", "24 horas");
+        return CorreoUbicatePlantilla.builder("Verifica tu cuenta")
+                .saludo("Hola " + (nombre != null ? nombre : "") + ",")
+                .introduccion("Gracias por registrarte en Ubícate Univalle. Para activar y verificar tu cuenta, confirma tu correo electrónico.")
+                .detalle("Estos son los datos de tu cuenta:", "Información de la cuenta", "Verificación", detalle)
+                .nota("Importante", "Este paso es necesario para garantizar la seguridad de tu cuenta y completar tu proceso de registro. "
+                        + "El enlace expira en 24 horas. Si no solicitaste este registro, puedes ignorar este mensaje.")
+                .boton("Verificar mi cuenta", enlace)
+                .htmlExtra(CorreoUbicatePlantilla.enlaceAlternativo(enlace))
+                .render();
     }
 }
