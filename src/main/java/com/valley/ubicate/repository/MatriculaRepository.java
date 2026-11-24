@@ -11,12 +11,17 @@ import java.util.List;
 public interface MatriculaRepository extends JpaRepository<Matricula, Integer> {
 
     // @juan david - obtiene el programa del estudiante a traves de matricula -> grupo -> programa
+    //@esteban moreno
+    //se une explicitamente el programa y se descartan los nombres nulos: un
+    //programa sin nombre no debe llegar al servicio (rompia el login con NPE)
     @Query("""
-            SELECT g.programa.nombre
+            SELECT pr.nombre
             FROM Matricula m
             JOIN m.grupo g
+            JOIN g.programa pr
             JOIN g.periodo p
             WHERE m.estudiante.id = :usuarioId
+              AND pr.nombre IS NOT NULL
             ORDER BY p.fechaInicio DESC
             """)
     List<String> findProgramasByEstudianteId(@Param("usuarioId") Integer usuarioId);
