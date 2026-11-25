@@ -2,6 +2,7 @@ package com.valley.ubicate.repository;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -98,4 +99,21 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             WHERE f.grupo.periodo.id = :periodoId
             """)
     List<AsignacionEspacio> buscarPorPeriodo(@Param("periodoId") Integer periodoId);
+
+    //@esteban moreno
+    //ubicaciones de las franjas de la pagina consultada; se piden de una sola
+    //vez por lote para no traer todas las asignaciones del periodo ni hacer
+    //una consulta por clase. El orden por id deja elegir de forma estable la
+    //primera asignacion cuando una franja tiene mas de una.
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            JOIN FETCH a.franja f
+            JOIN FETCH a.espacio e
+            LEFT JOIN FETCH e.piso p
+            LEFT JOIN FETCH p.bloque b
+            LEFT JOIN FETCH e.sede s
+            WHERE f.id IN :franjaIds
+            ORDER BY a.id ASC
+            """)
+    List<AsignacionEspacio> buscarPorFranjas(@Param("franjaIds") Collection<Integer> franjaIds);
 }

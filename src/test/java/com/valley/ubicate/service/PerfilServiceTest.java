@@ -16,21 +16,21 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class PerfilServiceTest {
     @Mock UsuarioRepository users;
-    @Mock MatriculaRepository matriculas;
     @InjectMocks AuthService service;
     Usuario usuario(String rol) {
         return Usuario.builder().id(7).nombre("Usuario").correoInstitucional("test@correounivalle.edu.co")
                 .estadoUsuario(EstadoUsuario.VERIFICADO).rol(Rol.builder().nombre(rol).build())
-                .sede(Sede.builder().id(1).build()).codigoInstitucional("1234567").nombres("Ana").apellidos("Perez").cedulaOCodigo("001234").cargo("TECNICO").build();
+                .sede(Sede.builder().id(1).nombre("Cali").build()).codigoInstitucional("1234567").nombres("Ana").apellidos("Perez").cedulaOCodigo("001234").cargo("TECNICO").build();
     }
     @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","LOGISTICA","PERSONAL"})
     void perfilDisponibleParaTodosLosRolesHabilitados(String rol) {
         when(users.findByCorreoInstitucional("test@correounivalle.edu.co")).thenReturn(Optional.of(usuario(rol)));
-        when(matriculas.findProgramasByEstudianteId(7)).thenReturn(List.of("Ingeniería"));
         var perfil=service.me(" TEST@CORREOUNIVALLE.EDU.CO ");
         assertThat(perfil.cedulaOCodigo()).isEqualTo("001234"); assertThat(perfil.cargo()).isEqualTo("TECNICO");
         assertThat(perfil.id()).isEqualTo(7); assertThat(perfil.rol()).isEqualTo(rol);
-        assertThat(perfil.programa()).isEqualTo("Ingeniería");assertThat(perfil.sedeId()).isEqualTo(1);
+        //@esteban moreno - el programa ya no se consulta desde las matriculas
+        assertThat(perfil.programa()).isNull();assertThat(perfil.sedeId()).isEqualTo(1);
+        assertThat(perfil.sedeNombre()).isEqualTo("Cali");
     }
     @ParameterizedTest @ValueSource(strings={"CREADO","SUSPENDIDO","SIN_CONTRASENIA","DESCONOCIDO"})
     void noExponePerfilSiCuentaPierdeHabilitacion(String caso) {
@@ -42,7 +42,6 @@ class PerfilServiceTest {
         }
         when(users.findByCorreoInstitucional(anyString())).thenReturn(Optional.of(user));
         assertThatThrownBy(()->service.me("test@correounivalle.edu.co")).isInstanceOf(InvalidCredentialsException.class);
-        verifyNoInteractions(matriculas);
     }
     @Test void cuentaInexistenteNoDevuelveDatos() {
         assertThatThrownBy(()->service.me("ausente@correounivalle.edu.co")).isInstanceOf(InvalidCredentialsException.class);

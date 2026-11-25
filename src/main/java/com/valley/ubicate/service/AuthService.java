@@ -17,7 +17,6 @@ import com.valley.ubicate.exception.CuentaNoVerificadaException;
 import com.valley.ubicate.exception.InvalidCredentialsException;
 import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.Usuario;
-import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
 import com.valley.ubicate.security.RolesUsuario;
@@ -38,7 +37,6 @@ public class AuthService {
     private final CorreoInstitucionalValidator correoInstitucionalValidator;
     private final BootstrapService bootstrapService;
     private final PasswordEncoder passwordEncoder;
-    private final MatriculaRepository matriculaRepository;
     private final EmailService emailService;
 
     private final AccountService accounts;
@@ -47,13 +45,14 @@ public class AuthService {
     //inyeccion de dependencias por constructor
     //@esteban se agrega el validador del dominio institucional para reutilizar
     //la misma regla en login, logout y el futuro registro
+    //@esteban moreno: ya no se consulta el programa academico; la tabla
+    //programa casi no tiene nombres y el campo del perfil se mantiene vacio.
     public AuthService(AuthenticationManager authenticationManager,
                        UsuarioRepository usuarioRepository,
                        JwtService jwtService,
                        CorreoInstitucionalValidator correoInstitucionalValidator,
                        BootstrapService bootstrapService,
                        PasswordEncoder passwordEncoder,
-                       MatriculaRepository matriculaRepository,
                        EmailService emailService, AccountService accounts) {
         this.authenticationManager = authenticationManager;
         this.usuarioRepository = usuarioRepository;
@@ -61,7 +60,6 @@ public class AuthService {
         this.correoInstitucionalValidator = correoInstitucionalValidator;
         this.bootstrapService = bootstrapService;
         this.passwordEncoder = passwordEncoder;
-        this.matriculaRepository = matriculaRepository;
         this.emailService = emailService;
         this.accounts = accounts;
     }
@@ -151,18 +149,17 @@ public class AuthService {
                 .rol(usuario.getRol().getNombre())
                 .sedeId(usuario.getSede() != null ? usuario.getSede().getId() : null)
                 .codigoInstitucional(usuario.getCodigoInstitucional())
-                .programa(obtenerPrograma(usuario.getId()))
+                //@esteban moreno
+                //el programa no se calcula: la tabla programa casi no tiene
+                //nombres y el campo queda nulo hasta que existan esos datos.
+                .programa(null)
                 .build();
     }
 
-    // @juan david - obtiene el programa academico del usuario usando matricula -> grupo -> programa
-    private String obtenerPrograma(Integer usuarioId) {
-        return matriculaRepository.findProgramasByEstudianteId(usuarioId)
-                .stream()
-                .findFirst()
-                .orElse(null);
-    }
-
+    //@esteban moreno
+    //el programa academico ya no se resuelve desde las matriculas: se quito
+    //para no consultar datos que casi siempre vienen vacios y para que un
+    //nombre nulo no pueda tumbar el login ni /api/auth/me.
     @org.springframework.transaction.annotation.Transactional(readOnly = true)
     public com.valley.ubicate.dto.PerfilResponse me(String actor) {
         var usuario = usuarioRepository.findByCorreoInstitucional(AccountService.normalizar(actor))
@@ -171,7 +168,8 @@ public class AuthService {
         return new com.valley.ubicate.dto.PerfilResponse(usuario.getId(), usuario.getNombre(),
                 usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
                 usuario.getSede() == null ? null : usuario.getSede().getId(),
-                usuario.getCodigoInstitucional(), obtenerPrograma(usuario.getId()), usuario.getNombres(), usuario.getApellidos(), usuario.getCedulaOCodigo(), usuario.getCargo());
+                usuario.getSede() == null ? null : usuario.getSede().getNombre(),
+                usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(), usuario.getCedulaOCodigo(), usuario.getCargo());
     }
 
     public void logout(String actor, String correo) { accounts.logout(actor, correo); }
