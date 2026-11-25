@@ -38,17 +38,20 @@ public class AsignacionEspacioService {
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
     private final PeriodoAcademicoService periodoAcademicoService;
+    private final DisponibilidadEspacioService disponibilidad;
 
     public AsignacionEspacioService(AsignacionEspacioRepository asignacionEspacioRepository,
             FranjaAcademicaRepository franjaAcademicaRepository,
             EspacioRepository espacioRepository,
             UsuarioRepository usuarioRepository,
-            PeriodoAcademicoService periodoAcademicoService) {
+            PeriodoAcademicoService periodoAcademicoService,
+            DisponibilidadEspacioService disponibilidad) {
         this.asignacionEspacioRepository = asignacionEspacioRepository;
         this.franjaAcademicaRepository = franjaAcademicaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
         this.periodoAcademicoService = periodoAcademicoService;
+        this.disponibilidad = disponibilidad;
     }
 
     @Transactional
@@ -137,12 +140,14 @@ public class AsignacionEspacioService {
                         "El espacio no está disponible para asignación");
             }
 
-            List<Integer> ocupados = asignacionEspacioRepository
-                    .findEspaciosOcupadosPorAsignacion(
-                            List.of(espacioId), LocalDate.now(), franja.getDiaSemana(),
-                            franja.getHoraInicio(), franja.getHoraFin());
-
-            if (!ocupados.isEmpty()) {
+            //@HU-25 - se toma el candado del salón y se consulta el validador
+            //compartido (clases, reservas y doble bloqueo) para que una
+            //asignación no entre en un hueco ya tomado por otra operación.
+            LocalDate fechaReferencia = DisponibilidadEspacioService
+                    .proximaFechaConDia(LocalDate.now(), franja.getDiaSemana());
+            espacioRepository.bloquearPorIds(List.of(espacioId));
+            if (!disponibilidad.ocupados(List.of(espacioId), fechaReferencia,
+                    franja.getHoraInicio(), franja.getHoraFin()).isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "El espacio ya está ocupado en ese día y horario");
             }

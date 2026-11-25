@@ -1,15 +1,25 @@
 package com.valley.ubicate.repository;
 
+import java.util.Collection;
 import java.util.List;
 
 import com.valley.ubicate.model.Espacio;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
+
+    //@HU-25 - bloqueo pesimista de los salones implicados en una escritura.
+    //Los ids llegan ya ordenados de forma estable para que todas las
+    //transacciones tomen los candados en el mismo orden y no haya deadlocks.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM Espacio e WHERE e.id IN :ids ORDER BY e.id")
+    List<Espacio> bloquearPorIds(@Param("ids") Collection<Integer> ids);
 
     //@esteban moreno
     //lista paginada con filtros opcionales; los null se ignoran y los valores

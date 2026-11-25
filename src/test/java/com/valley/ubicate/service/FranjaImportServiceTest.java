@@ -38,6 +38,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -57,6 +58,7 @@ class FranjaImportServiceTest {
     @Mock FranjaAcademicaRepository franjas;
     @Mock AsignacionEspacioRepository asignaciones;
     @Mock CambioPuntualAulaRepository cambios;
+    @Mock DisponibilidadEspacioService disponibilidad;
     @Mock EspacioCatalogoService espacios;
     @Mock PeriodoAcademicoService periodoService;
     @InjectMocks FranjaImportService service;
@@ -135,8 +137,7 @@ class FranjaImportServiceTest {
         when(franjas.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(espacios.crearSiNoExiste(eq(palmira), eq("109"), any())).thenReturn(espacio);
         when(asignaciones.existsByFranjaId(any())).thenReturn(false);
-        when(asignaciones.findEspaciosOcupadosPorAsignacion(eq(List.of(5)), any(), any(), any(), any()))
-                .thenReturn(List.of(5));
+        when(disponibilidad.ocupados(any(), any(), any(), any())).thenReturn(Set.of(5));
 
         var result = service.importar("a@correounivalle.edu.co", archivo);
 
@@ -173,8 +174,6 @@ class FranjaImportServiceTest {
         when(espacios.crearSiNoExiste(any(), anyString(), any()))
                 .thenReturn(Espacio.builder().id(7).build());
         when(asignaciones.existsByFranjaId(any())).thenReturn(false);
-        when(asignaciones.findEspaciosOcupadosPorAsignacion(eq(List.of(7)), any(), any(), any(), any()))
-                .thenReturn(List.of());
 
         var result = service.importar("a@correounivalle.edu.co", archivo);
 
@@ -208,8 +207,6 @@ class FranjaImportServiceTest {
         when(espacios.crearSiNoExiste(any(), anyString(), any()))
                 .thenReturn(Espacio.builder().id(7).build());
         when(asignaciones.existsByFranjaId(any())).thenReturn(false);
-        when(asignaciones.findEspaciosOcupadosPorAsignacion(eq(List.of(7)), any(), any(), any(), any()))
-                .thenReturn(List.of());
 
         var result = service.importar("a@correounivalle.edu.co", archivo);
 
@@ -243,8 +240,6 @@ class FranjaImportServiceTest {
         when(espacios.crearSiNoExiste(any(), anyString(), any()))
                 .thenReturn(Espacio.builder().id(7).build());
         when(asignaciones.existsByFranjaId(any())).thenReturn(false);
-        when(asignaciones.findEspaciosOcupadosPorAsignacion(any(), any(), any(), any(), any()))
-                .thenReturn(List.of());
 
         var result = service.importar("a@correounivalle.edu.co", archivo);
 

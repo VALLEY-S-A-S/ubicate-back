@@ -3,7 +3,9 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +68,9 @@ class ReservaServiceTest {
     @Mock
     private ReservaMailQueueService reservaMailQueueService;
 
+    @Mock
+    private DisponibilidadEspacioService disponibilidad;
+
     @InjectMocks
     private ReservaService reservaService;
 
@@ -76,7 +82,6 @@ class ReservaServiceTest {
 
         when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
         when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
-        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(false);
         when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(false);
         when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(invocation -> {
             Reserva reserva = invocation.getArgument(0);
@@ -114,7 +119,6 @@ class ReservaServiceTest {
 
         when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
         when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
-        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(false);
         when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(false);
         when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(invocation -> {
             Reserva reserva = invocation.getArgument(0);
@@ -146,7 +150,6 @@ class ReservaServiceTest {
 
         when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
         when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
-        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(false);
         when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(false);
         when(reservaRepository.saveAndFlush(any(Reserva.class))).thenAnswer(invocation -> {
             Reserva reserva = invocation.getArgument(0);
@@ -202,7 +205,7 @@ class ReservaServiceTest {
 
         when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
         when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
-        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(true);
+        when(disponibilidad.ocupados(any(), any(), any(), any())).thenReturn(Set.of(10));
 
         assertThatThrownBy(() -> reservaService
                 .crear(request(LocalDate.now().plusDays(2), "07:00", "08:00"), CORREO))
@@ -217,13 +220,37 @@ class ReservaServiceTest {
 
         when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
         when(espacioRepository.findById(10)).thenReturn(Optional.of(espacio));
-        when(reservaRepository.existeCruceEspacio(any(), any(), any())).thenReturn(false);
         when(reservaRepository.existeCruceSolicitante(any(), any(), any())).thenReturn(true);
 
         assertThatThrownBy(() -> reservaService
                 .crear(request(LocalDate.now().plusDays(2), "07:00", "08:00"), CORREO))
                 .isInstanceOf(ReservaConflictoException.class)
                 .hasMessageContaining("dos reservas");
+    }
+
+    //@HU-25 - mientras haya un cambio vigente la clase bloquea el salón
+    //nuevo además del habitual: ninguna de las dos caras se puede reservar.
+    @Test
+    void crear_salonBloqueadoPorCambioVigente_lanza409() {
+        Usuario usuario = usuario(1);
+        Espacio nuevo = espacio(11, "DISPONIBLE");
+
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(espacioRepository.findById(11)).thenReturn(Optional.of(nuevo));
+        when(disponibilidad.ocupados(eq(List.of(11)), any(), any(), any())).thenReturn(Set.of(11));
+
+        ReservaRequest request = ReservaRequest.builder()
+                .espacioId(11)
+                .fecha(LocalDate.now().plusDays(2))
+                .horaInicio(LocalTime.of(7, 0))
+                .horaFin(LocalTime.of(8, 0))
+                .descripcionEvento("Prueba de doble bloqueo")
+                .build();
+
+        assertThatThrownBy(() -> reservaService.crear(request, CORREO))
+                .isInstanceOf(ReservaConflictoException.class)
+                .hasMessageContaining("salón");
+        verify(reservaRepository, never()).saveAndFlush(any(Reserva.class));
     }
 
     @Test

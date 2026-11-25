@@ -56,12 +56,14 @@ public class FranjaImportService {
     private final CambioPuntualAulaRepository cambios;
     private final EspacioCatalogoService espacios;
     private final PeriodoAcademicoService periodoService;
+    private final DisponibilidadEspacioService disponibilidad;
 
     public FranjaImportService(FranjasExcel excel, UsuarioRepository usuarios, SedeRepository sedes,
             ProgramaRepository programas, AsignaturaRepository asignaturas, GrupoRepository grupos,
             FranjaAcademicaRepository franjas, AsignacionEspacioRepository asignaciones,
             CambioPuntualAulaRepository cambios,
-            EspacioCatalogoService espacios, PeriodoAcademicoService periodoService) {
+            EspacioCatalogoService espacios, PeriodoAcademicoService periodoService,
+            DisponibilidadEspacioService disponibilidad) {
         this.excel = excel;
         this.usuarios = usuarios;
         this.sedes = sedes;
@@ -73,6 +75,7 @@ public class FranjaImportService {
         this.cambios = cambios;
         this.espacios = espacios;
         this.periodoService = periodoService;
+        this.disponibilidad = disponibilidad;
     }
 
     @Transactional(readOnly = true)
@@ -191,10 +194,11 @@ public class FranjaImportService {
                     boolean ocupado = colisionEnArchivo(ocupadosEnArchivo, espacio.getId(),
                             f.diaSemana(), f.horaInicio(), f.horaFin());
                     if (!ocupado) {
-                        var ocupadosBd = asignaciones.findEspaciosOcupadosPorAsignacion(
-                                List.of(espacio.getId()), LocalDate.now(), f.diaSemana(),
-                                f.horaInicio(), f.horaFin());
-                        ocupado = !ocupadosBd.isEmpty();
+                        //@HU-25 - colisión resuelta por el validador compartido
+                        LocalDate fechaReferencia = DisponibilidadEspacioService
+                                .proximaFechaConDia(LocalDate.now(), f.diaSemana());
+                        ocupado = !disponibilidad.ocupados(List.of(espacio.getId()),
+                                fechaReferencia, f.horaInicio(), f.horaFin()).isEmpty();
                     }
                     //el libro trae algunas aulas doblemente asignadas: la clase se
                     //carga igual pero queda sin salón para que se resuelva después

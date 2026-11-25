@@ -30,6 +30,7 @@ public class ReservaService {
     private final ReservaCorreoService reservaCorreoService;
     private final AseoNotificacionService aseoNotificacionService;
     private final ReservaMailQueueService reservaMailQueueService;
+    private final DisponibilidadEspacioService disponibilidad;
 
     public ReservaService(ReservaRepository reservaRepository,
             EspacioRepository espacioRepository,
@@ -37,7 +38,8 @@ public class ReservaService {
             PeriodoAcademicoService periodoAcademicoService,
             ReservaCorreoService reservaCorreoService,
             AseoNotificacionService aseoNotificacionService,
-            ReservaMailQueueService reservaMailQueueService) {
+            ReservaMailQueueService reservaMailQueueService,
+            DisponibilidadEspacioService disponibilidad) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
@@ -45,6 +47,7 @@ public class ReservaService {
         this.reservaCorreoService = reservaCorreoService;
         this.aseoNotificacionService = aseoNotificacionService;
         this.reservaMailQueueService = reservaMailQueueService;
+        this.disponibilidad = disponibilidad;
     }
 
     @Transactional
@@ -68,7 +71,14 @@ public class ReservaService {
         LocalDateTime inicio = LocalDateTime.of(request.getFecha(), request.getHoraInicio());
         LocalDateTime fin = LocalDateTime.of(request.getFecha(), request.getHoraFin());
 
-        if (reservaRepository.existeCruceEspacio(espacio.getId(), inicio, fin)) {
+        //@HU-25 - candado pesimista del salón destino antes de validar y
+        //escribir: dos solicitudes simultáneas al mismo salón se serializan y
+        //la segunda ve el estado ya confirmado. La disponibilidad sale del
+        //validador compartido (clases, reservas y doble bloqueo de cambios).
+        espacioRepository.bloquearPorIds(List.of(espacio.getId()));
+
+        if (!disponibilidad.ocupados(List.of(espacio.getId()), request.getFecha(),
+                request.getHoraInicio(), request.getHoraFin()).isEmpty()) {
             throw new ReservaConflictoException("espacioId",
                     "El salón no está disponible en el horario seleccionado. " +
                             "Por favor selecciona otro salón u horario.");
