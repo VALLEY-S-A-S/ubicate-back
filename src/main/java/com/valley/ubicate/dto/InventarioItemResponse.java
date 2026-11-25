@@ -19,5 +19,6 @@ public class InventarioItemResponse {
     private String categoriaColor;
     private String categoriaIcono;
     private Integer cantidad;
+    private Boolean activo;
 
 }

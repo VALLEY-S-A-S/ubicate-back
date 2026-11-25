@@ -11,18 +11,19 @@ import com.valley.ubicate.repository.FranjaAcademicaRepository;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 //horario general del periodo vigente, pensado para consultar desde el móvil
-//sin iniciar sesión. No filtra por usuario ni por matrícula: devuelve todas las
-//clases y deja que el cliente acote por docente, asignatura o día.
+//sin iniciar sesión. No filtra por usuario ni por matrícula: el filtro y la
+//paginación los resuelve la base de datos y el cliente pide de 20 en 20.
 @Service
 public class HorarioPublicoService {
 
@@ -31,8 +32,11 @@ public class HorarioPublicoService {
     //la fecha "hoy" se resuelve con la zona de la universidad, no con la del
     //servidor, para que el filtro no cambie según dónde esté desplegado.
     private static final ZoneId ZONA = ZoneId.of("America/Bogota");
-    private static final int TAMANO_DEFECTO = 50;
-    private static final int TAMANO_MAXIMO = 200;
+    //@esteban moreno
+    //pagina chica para que la primera carga del móvil no traiga demasiadas
+    //clases; el máximo evita respuestas gigantes de un cliente mal configurado.
+    private static final int TAMANO_DEFECTO = 20;
+    private static final int TAMANO_MAXIMO = 100;
 
     private final FranjaAcademicaRepository franjas;
     private final AsignacionEspacioRepository asignaciones;
@@ -65,46 +69,48 @@ public class HorarioPublicoService {
                     "No hay un periodo académico activo.");
         }
 
-        Map<Integer, AsignacionEspacio> porFranja = new HashMap<>();
-        for (AsignacionEspacio asignacion : asignaciones.buscarPorPeriodo(periodo.get().getId()))
-            porFranja.putIfAbsent(asignacion.getFranja().getId(), asignacion);
+        //@esteban moreno
+        //los filtros viajan ya normalizados: sin acentos y en minusculas para
+        //que la base de datos compare igual que el filtro que antes se hacía
+        //en memoria; en blanco se envía null y el dia ausente viaja como 0.
+        String filtroDocente = normalizar(docente);
+        String filtroAsignatura = normalizar(asignatura);
+        int diaFiltro = dia == null ? 0 : dia;
 
-        List<Clase> clases = new ArrayList<>();
-        for (FranjaAcademica franja : franjas.buscarPorPeriodo(periodo.get().getId()))
-            clases.add(aClase(franja, porFranja.get(franja.getId())));
+        Page<FranjaAcademica> resultado = franjas.buscarPublicas(
+                periodo.get().getId(), diaFiltro, texto(filtroDocente),
+                texto(filtroAsignatura), PageRequest.of(pagina, tamanio));
 
-        aplicarFiltroTexto(clases, docente, asignatura, dia);
+        List<Clase> contenido = List.of();
+        if (!resultado.isEmpty()) {
+            //@esteban moreno
+            //solo se traen las ubicaciones de la pagina devuelta y en una sola
+            //consulta; las franjas sin asignacion siguen apareciendo sin salón.
+            List<Integer> franjaIds = resultado.getContent().stream()
+                    .map(FranjaAcademica::getId).toList();
+            Map<Integer, AsignacionEspacio> porFranja = new HashMap<>();
+            for (AsignacionEspacio asignacion : asignaciones.buscarPorFranjas(franjaIds))
+                porFranja.putIfAbsent(asignacion.getFranja().getId(), asignacion);
+            contenido = resultado.getContent().stream()
+                    .map(franja -> aClase(franja, porFranja.get(franja.getId())))
+                    .toList();
+        }
 
-        clases.sort(Comparator.comparingInt(Clase::diaSemana)
-                .thenComparing(Clase::horaInicio)
-                .thenComparing(c -> normalizar(c.asignatura()))
-                .thenComparing(c -> normalizar(c.docente())));
-
-        long total = clases.size();
-        int totalPaginas = (int) ((total + tamanio - 1) / tamanio);
-        int desde = pagina * tamanio;
-        List<Clase> contenido = desde >= total ? List.of()
-                : List.copyOf(clases.subList(desde, Math.min(desde + tamanio, (int) total)));
-
+        long total = resultado.getTotalElements();
         String mensaje = contenido.isEmpty() && total == 0
                 ? "No hay clases que cumplan con los criterios seleccionados." : null;
-        return new Respuesta(contenido, pagina, tamanio, total, totalPaginas, mensaje);
+        return new Respuesta(contenido, pagina, tamanio, total, resultado.getTotalPages(), mensaje);
     }
 
-    private void aplicarFiltroTexto(List<Clase> clases, String docente, String asignatura, Integer dia) {
-        String filtroDocente = normalizar(docente);
-        if (!filtroDocente.isEmpty())
-            clases.removeIf(c -> !normalizar(c.docente()).contains(filtroDocente));
+    //@esteban moreno
+    //normaliza a minusculas sin acentos y devuelve null cuando no hay filtro,
+    //que es como espera la consulta del repositorio.
+    private static String texto(String normalizado) {
+        return normalizado.isEmpty() ? null : normalizado.toLowerCase(Locale.ROOT);
+    }
 
-        String filtroAsignatura = normalizar(asignatura);
-        if (!filtroAsignatura.isEmpty())
-            clases.removeIf(c -> !normalizar(c.asignatura()).contains(filtroAsignatura)
-                    && !normalizar(c.asignaturaCodigo()).contains(filtroAsignatura));
-
-        if (dia != null) {
-            int diaFinal = dia;
-            clases.removeIf(c -> c.diaSemana() != diaFinal);
-        }
+    private static String normalizar(String valor) {
+        return FranjasExcel.normalizar(valor);
     }
 
     private Clase aClase(FranjaAcademica franja, AsignacionEspacio asignacion) {
@@ -120,6 +126,7 @@ public class HorarioPublicoService {
                 franja.getFranja(),
                 grupo.getAsignatura().getNombre(),
                 grupo.getAsignatura().getCodigo(),
+                grupo.getId(),
                 grupo.getNumeroGrupo(),
                 grupo.getCodigo(),
                 grupo.getDocente().getNombre(),
@@ -129,9 +136,5 @@ public class HorarioPublicoService {
                 piso == null ? null : piso.getNumero(),
                 grupo.getModalidad(),
                 grupo.getPeriodo().getNombre());
-    }
-
-    private static String normalizar(String valor) {
-        return FranjasExcel.normalizar(valor);
     }
 }

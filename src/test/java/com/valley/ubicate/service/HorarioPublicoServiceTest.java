@@ -2,9 +2,13 @@ package com.valley.ubicate.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.valley.ubicate.dto.HorarioPublicoDtos.Respuesta;
 import com.valley.ubicate.model.AsignacionEspacio;
 import com.valley.ubicate.model.Asignatura;
 import com.valley.ubicate.model.Bloque;
@@ -26,7 +30,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 
+//@esteban moreno
+//el filtro y la paginación del horario público los resuelve el repositorio;
+//aquí se verifica que el servicio normalice los filtros, pida la página
+//correcta y arme las clases con la ubicación de esa página.
 @ExtendWith(MockitoExtension.class)
 class HorarioPublicoServiceTest {
 
@@ -52,40 +63,68 @@ class HorarioPublicoServiceTest {
         assertThat(respuesta.mensaje()).isEqualTo("No hay un periodo académico activo.");
     }
 
+    //@esteban moreno
+    //los filtros viajan sin acentos y en minusculas, igual que los normalizaba
+    //el filtro que antes se hacía en memoria con FranjasExcel.normalizar()
     @Test
-    void consultar_filtraPorDocenteSinSensibilidadAcentos() {
-        preparar(periodo, List.of(franja(1, "EDWIN LOAIZA ACUÑA", "MATEMÁTICAS BÁSICAS", "50"),
-                franja(2, "EDUAR VALENCIA MORALES", "CÁLCULO", "51")));
+    void consultar_normalizaLosFiltrosAntesDeEnviarlos() {
+        preparar(periodo, List.of(franja(1, "EDWIN LOAIZA ACUÑA", "MATEMÁTICAS BÁSICAS", "50")));
 
-        var respuesta = servicio.consultar("loaiza", null, null, null, null, null);
+        servicio.consultar("  LóAiZa ", " Matemáticas ", 4, null, null, null);
 
-        assertThat(respuesta.total()).isEqualTo(1);
-        assertThat(respuesta.contenido().get(0).docente()).isEqualTo("EDWIN LOAIZA ACUÑA");
+        verify(franjas).buscarPublicas(eq(9), eq(4), eq("loaiza"), eq("matematicas"),
+                any(Pageable.class));
+    }
+
+    //@esteban moreno
+    //sin filtro el texto viaja como null y el dia ausente viaja como cero,
+    //que es como la consulta del repositorio los ignora
+    @Test
+    void consultar_sinFiltrosEnviaNullYDiaCero() {
+        preparar(periodo, List.of());
+
+        servicio.consultar(null, "", null, null, null, null);
+
+        verify(franjas).buscarPublicas(eq(9), eq(0), isNull(), isNull(), any(Pageable.class));
+    }
+
+    //@esteban moreno
+    //la primera pagina pide 20 clases, que es lo que ahora muestra el móvil
+    @Test
+    void consultar_pideVeinteClasesEnLaPrimeraPagina() {
+        preparar(periodo, List.of());
+
+        servicio.consultar(null, null, null, null, null, null);
+
+        verify(franjas).buscarPublicas(eq(9), eq(0), isNull(), isNull(),
+                eq(PageRequest.of(0, 20)));
     }
 
     @Test
-    void consultar_filtraPorAsignaturaYCodigo() {
-        preparar(periodo, List.of(
-                franja(1, "EDWIN LOAIZA ACUÑA", "MATEMÁTICAS BÁSICAS", "111023C", "50"),
-                franja(2, "EDUAR VALENCIA MORALES", "CÁLCULO", "801003C", "51")));
+    void consultar_pasaLaPaginaYElTamanoAlRepositorio() {
+        preparar(periodo, List.of());
 
-        assertThat(servicio.consultar(null, "matematicas", null, null, null, null).total())
-                .isEqualTo(1);
-        assertThat(servicio.consultar(null, "111023", null, null, null, null).total())
-                .isEqualTo(1);
-        assertThat(servicio.consultar(null, "quimica", null, null, null, null).total())
-                .isZero();
+        servicio.consultar(null, null, null, null, 2, 20);
+
+        verify(franjas).buscarPublicas(eq(9), eq(0), isNull(), isNull(),
+                eq(PageRequest.of(2, 20)));
     }
 
+    //@esteban moreno
+    //el total y las páginas vienen de la consulta paginada, no de contar en
+    //memoria todas las clases del periodo
     @Test
-    void consultar_filtraPorDia() {
-        preparar(periodo, List.of(franja(1, "A", "X", "50"), franja(4, "A", "X", "50")));
+    void consultar_tomaElTotalDelRepositorio() {
+        when(periodos.vigente()).thenReturn(Optional.of(periodo));
+        when(franjas.buscarPublicas(eq(9), anyInt(), any(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 45));
 
-        var respuesta = servicio.consultar(null, null, 4, null, null, null);
+        var respuesta = servicio.consultar(null, null, null, null, null, null);
 
-        assertThat(respuesta.total()).isEqualTo(1);
-        assertThat(respuesta.contenido().get(0).diaSemana()).isEqualTo(4);
-        assertThat(respuesta.contenido().get(0).diaNombre()).isEqualTo("Jueves");
+        assertThat(respuesta.total()).isEqualTo(45);
+        assertThat(respuesta.totalPaginas()).isEqualTo(3);
+        assertThat(respuesta.contenido()).isEmpty();
+        assertThat(respuesta.mensaje()).isNull();
     }
 
     @Test
@@ -94,11 +133,14 @@ class HorarioPublicoServiceTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> servicio.consultar(null, null, null, null, 0, 0))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> servicio.consultar(null, null, null, null, 0, 101))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void consultar_ubicacionDeLaClaseVieneDeLaAsignacion() {
-        preparar(periodo, List.of(franja(1, "EDWIN LOAIZA ACUÑA", "MATEMÁTICAS BÁSICAS", "50")));
+        var franja = franja(1, "EDWIN LOAIZA ACUÑA", "MATEMÁTICAS BÁSICAS", "50");
+        preparar(periodo, List.of(franja), List.of(conAsignacion(franja)));
 
         var respuesta = servicio.consultar(null, null, null, null, null, null);
 
@@ -113,9 +155,7 @@ class HorarioPublicoServiceTest {
 
     @Test
     void consultar_claseSinSalon_noInventaUbicacion() {
-        when(periodos.vigente()).thenReturn(Optional.of(periodo));
-        when(franjas.buscarPorPeriodo(9)).thenReturn(List.of(franja(1, "A", "X", "50")));
-        when(asignaciones.buscarPorPeriodo(9)).thenReturn(List.of());
+        preparar(periodo, List.of(franja(1, "A", "X", "50")), List.of());
 
         var clase = servicio.consultar(null, null, null, null, null, null).contenido().get(0);
 
@@ -124,10 +164,30 @@ class HorarioPublicoServiceTest {
         assertThat(clase.piso()).isNull();
     }
 
+    //@esteban moreno
+    //el repositorio solo recibe los ids de la pagina devuelta; con lista vacia
+    //no se pide ninguna ubicación
+    @Test
+    void consultar_sinResultado_noPideUbicaciones() {
+        preparar(periodo, List.of());
+
+        var respuesta = servicio.consultar(null, null, null, null, null, null);
+
+        assertThat(respuesta.contenido()).isEmpty();
+        org.mockito.Mockito.verifyNoInteractions(asignaciones);
+    }
+
     private void preparar(PeriodoAcademico periodo, List<FranjaAcademica> lista) {
+        preparar(periodo, lista, List.of());
+    }
+
+    private void preparar(PeriodoAcademico periodo, List<FranjaAcademica> lista,
+            List<AsignacionEspacio> ubicaciones) {
         when(periodos.vigente()).thenReturn(Optional.of(periodo));
-        when(franjas.buscarPorPeriodo(periodo.getId())).thenReturn(lista);
-        when(asignaciones.buscarPorPeriodo(periodo.getId())).thenReturn(List.of(conAsignacion(lista.get(0))));
+        when(franjas.buscarPublicas(eq(periodo.getId()), anyInt(), any(), any(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(lista));
+        if (!lista.isEmpty())
+            when(asignaciones.buscarPorFranjas(any())).thenReturn(ubicaciones);
     }
 
     private AsignacionEspacio conAsignacion(FranjaAcademica franja) {

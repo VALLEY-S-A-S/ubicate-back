@@ -24,6 +24,11 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleCategoriaDuplicada(CategoriaDuplicadaException e) {
         return errorResponse(HttpStatus.CONFLICT, Map.of("nombre", e.getMessage()), e.getMessage());
     }
+    @ExceptionHandler(ElementoInactivoException.class)
+    public ResponseEntity<Map<String, Object>> handleElementoInactivo(ElementoInactivoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("elementoId", e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(ImportacionInvalidaException.class)
     public ResponseEntity<Map<String,Object>> handleImportacion(ImportacionInvalidaException e) {
         return ResponseEntity.unprocessableEntity().body(Map.of("message", e.getMessage(), "errors", e.getErrores()));

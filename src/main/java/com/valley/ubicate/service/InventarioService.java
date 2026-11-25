@@ -1,6 +1,7 @@
 package com.valley.ubicate.service;
 
 import com.valley.ubicate.dto.InventarioItemResponse;
+import com.valley.ubicate.exception.ElementoInactivoException;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.model.CategoriaElemento;
 import com.valley.ubicate.model.ElementoCatalogo;
@@ -43,6 +44,11 @@ public class InventarioService {
         ElementoCatalogo elemento = elementos.findById(elementoId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Elemento no encontrado"));
 
+        if (Boolean.FALSE.equals(elemento.getActivo())) {
+            throw new ElementoInactivoException(
+                    "El elemento está desactivado y no puede agregarse al inventario.");
+        }
+
         InventarioEspacio inv = inventarios.findOne(espacioId, elementoId).orElse(null);
         if (inv == null) {
             inv = InventarioEspacio.builder()
@@ -66,6 +72,10 @@ public class InventarioService {
             inventarios.delete(inv);
             return null;
         }
+        if (Boolean.FALSE.equals(inv.getElemento().getActivo()) && cantidad > inv.getCantidad()) {
+            throw new ElementoInactivoException(
+                    "El elemento está desactivado; solo puedes reducir o retirar su cantidad.");
+        }
         inv.setCantidad(cantidad);
         return toItemDto(inventarios.saveAndFlush(inv));
     }
@@ -87,6 +97,7 @@ public class InventarioService {
                 .categoriaColor(cat.getColor())
                 .categoriaIcono(cat.getIcono())
                 .cantidad(i.getCantidad())
+                .activo(i.getElemento().getActivo())
                 .build();
     }
 }

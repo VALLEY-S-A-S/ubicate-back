@@ -29,19 +29,22 @@ public class ReservaService {
     private final PeriodoAcademicoService periodoAcademicoService;
     private final ReservaCorreoService reservaCorreoService;
     private final AseoNotificacionService aseoNotificacionService;
+    private final ReservaMailQueueService reservaMailQueueService;
 
     public ReservaService(ReservaRepository reservaRepository,
             EspacioRepository espacioRepository,
             UsuarioRepository usuarioRepository,
             PeriodoAcademicoService periodoAcademicoService,
             ReservaCorreoService reservaCorreoService,
-            AseoNotificacionService aseoNotificacionService) {
+            AseoNotificacionService aseoNotificacionService,
+            ReservaMailQueueService reservaMailQueueService) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
         this.periodoAcademicoService = periodoAcademicoService;
         this.reservaCorreoService = reservaCorreoService;
         this.aseoNotificacionService = aseoNotificacionService;
+        this.reservaMailQueueService = reservaMailQueueService;
     }
 
     @Transactional
@@ -136,6 +139,7 @@ public class ReservaService {
 
         Reserva cancelada = reservaRepository.saveAndFlush(reserva);
         aseoNotificacionService.cancelarOcupacionReserva(cancelada.getId());
+        reservaMailQueueService.cancelarPendientesPorReserva(cancelada.getId());
         return toDto(cancelada);
     }
 
@@ -176,6 +180,7 @@ public class ReservaService {
 
         Reserva liberada = reservaRepository.saveAndFlush(reserva);
         aseoNotificacionService.notificarLiberacion(liberada);
+        reservaMailQueueService.cancelarPendientesPorReserva(liberada.getId());
         return toDto(liberada);
     }
 

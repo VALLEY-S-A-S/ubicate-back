@@ -17,6 +17,7 @@ public final class HorarioPublicoDtos {
             String franja,
             String asignatura,
             String asignaturaCodigo,
+            Integer grupoId,
             String grupo,
             String codigoGrupo,
             String docente,
