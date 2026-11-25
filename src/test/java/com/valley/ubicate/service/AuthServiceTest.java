@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +31,6 @@ import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.Rol;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.Usuario;
-import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.RolRepository;
 import com.valley.ubicate.repository.SedeRepository;
 import com.valley.ubicate.repository.TokenVerificacionRepository;
@@ -53,7 +51,6 @@ class AuthServiceTest {
     @Mock CorreoInstitucionalValidator correoInstitucionalValidator;
     @Mock PasswordEncoder passwordEncoder;
     @Mock TokenVerificacionRepository tokenVerificacionRepository;
-    @Mock MatriculaRepository matriculaRepository;
     @Mock EmailService emailService;
     @Mock AccountService accounts;
 
@@ -76,8 +73,6 @@ class AuthServiceTest {
         when(usuarioRepository.findByCorreoInstitucional(request.getCorreoInstitucional()))
                 .thenReturn(Optional.of(usuario));
         when(jwtService.generateToken(usuario)).thenReturn("token-falso");
-        when(matriculaRepository.findProgramasByEstudianteId(1))
-                .thenReturn(List.of("Ingeniería de Sistemas"));
 
         AuthResponse response = authService.login(request);
 
@@ -86,9 +81,29 @@ class AuthServiceTest {
         assertThat(response.getRol()).isEqualTo("ESTUDIANTE");
         assertThat(response.getSedeId()).isEqualTo(2);
         assertThat(response.getCodigoInstitucional()).isEqualTo("202312345");
-        assertThat(response.getPrograma()).isEqualTo("Ingeniería de Sistemas");
+        //@esteban moreno
+        //el programa ya no se calcula desde las matriculas: queda nulo y el
+        //login no depende de un dato academico que casi siempre esta vacio.
+        assertThat(response.getPrograma()).isNull();
 
         verify(authenticationManager).authenticate(any());
+    }
+
+    //@esteban moreno
+    //el perfil tampoco resuelve el programa; con la tabla de programas casi
+    //vacia el campo llega nulo y la sesion sigue funcionando.
+    @Test
+    void meDevuelvePerfilSinPrograma() {
+        Usuario usuario = usuarioDePrueba();
+
+        when(usuarioRepository.findByCorreoInstitucional("test@correounivalle.edu.co"))
+                .thenReturn(Optional.of(usuario));
+
+        var perfil = authService.me("test@correounivalle.edu.co");
+
+        assertThat(perfil.correoInstitucional()).isEqualTo(usuario.getCorreoInstitucional());
+        assertThat(perfil.rol()).isEqualTo("ESTUDIANTE");
+        assertThat(perfil.programa()).isNull();
     }
 
     @Test
