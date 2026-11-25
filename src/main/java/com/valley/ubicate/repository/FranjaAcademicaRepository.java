@@ -54,6 +54,10 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
     Optional<FranjaAcademica> findByGrupoIdAndDiaSemanaAndHoraInicioAndHoraFin(
             Integer grupoId, Integer diaSemana, LocalTime horaInicio, LocalTime horaFin);
 
+    // franjas que siguen vigentes de un grupo; una reimportación desactiva las
+    // que ya no aparecen en el archivo y sus eventos dejan de aplicarse.
+    List<FranjaAcademica> findByGrupoIdAndActivaTrue(Integer grupoId);
+
     //consulta pública: todas las franjas del periodo con sus datos académicos,
     //sin filtrar por usuario ni por matrícula.
     @Query("""

@@ -33,4 +33,10 @@ public class FranjaAcademica {
 
     @Column(name = "franja")
     private String franja;
+
+    // false cuando una reimportación de horarios retiró esta franja del grupo:
+    // sus eventos de cambio puntual se ignoran en consultas y doble bloqueo.
+    @Builder.Default
+    @Column(name = "activa", nullable = false)
+    private boolean activa = true;
 }

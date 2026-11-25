@@ -3,10 +3,12 @@ package com.valley.ubicate.service;
 import com.valley.ubicate.dto.FranjaImportDtos.Creada;
 import com.valley.ubicate.dto.FranjaImportDtos.FilaFranja;
 import com.valley.ubicate.dto.ImportacionDtos.ErrorFila;
+import com.valley.ubicate.enums.TipoEventoCambioAula;
 import com.valley.ubicate.exception.BootstrapException;
 import com.valley.ubicate.exception.ImportacionInvalidaException;
 import com.valley.ubicate.model.AsignacionEspacio;
 import com.valley.ubicate.model.Asignatura;
+import com.valley.ubicate.model.CambioPuntualAula;
 import com.valley.ubicate.model.EstadoUsuario;
 import com.valley.ubicate.model.FranjaAcademica;
 import com.valley.ubicate.model.Grupo;
@@ -16,6 +18,7 @@ import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.AsignaturaRepository;
+import com.valley.ubicate.repository.CambioPuntualAulaRepository;
 import com.valley.ubicate.repository.FranjaAcademicaRepository;
 import com.valley.ubicate.repository.GrupoRepository;
 import com.valley.ubicate.repository.ProgramaRepository;
@@ -25,9 +28,11 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -48,12 +53,14 @@ public class FranjaImportService {
     private final GrupoRepository grupos;
     private final FranjaAcademicaRepository franjas;
     private final AsignacionEspacioRepository asignaciones;
+    private final CambioPuntualAulaRepository cambios;
     private final EspacioCatalogoService espacios;
     private final PeriodoAcademicoService periodoService;
 
     public FranjaImportService(FranjasExcel excel, UsuarioRepository usuarios, SedeRepository sedes,
             ProgramaRepository programas, AsignaturaRepository asignaturas, GrupoRepository grupos,
             FranjaAcademicaRepository franjas, AsignacionEspacioRepository asignaciones,
+            CambioPuntualAulaRepository cambios,
             EspacioCatalogoService espacios, PeriodoAcademicoService periodoService) {
         this.excel = excel;
         this.usuarios = usuarios;
@@ -63,6 +70,7 @@ public class FranjaImportService {
         this.grupos = grupos;
         this.franjas = franjas;
         this.asignaciones = asignaciones;
+        this.cambios = cambios;
         this.espacios = espacios;
         this.periodoService = periodoService;
     }
@@ -111,6 +119,9 @@ public class FranjaImportService {
         int virtuales = 0;
         List<Integer> colisiones = new ArrayList<>();
         Map<Integer, List<Rango>> ocupadosEnArchivo = new HashMap<>();
+        // franjas de cada grupo tocado por el archivo: sirven para reconciliar
+        // al final qué franjas del grupo quedaron fuera y deben quedar inactivas
+        Map<Integer, Set<String>> franjasVigentesEnArchivo = new LinkedHashMap<>();
 
         for (List<FilaFranja> filasGrupo : gruposFilas.values()) {
             FilaFranja primero = filasGrupo.get(0);
@@ -155,8 +166,13 @@ public class FranjaImportService {
                         grupo.getId(), f.diaSemana(), f.horaInicio(), f.horaFin())
                         .orElseGet(() -> franjas.save(FranjaAcademica.builder()
                                 .grupo(grupo).diaSemana(f.diaSemana()).horaInicio(f.horaInicio())
-                                .horaFin(f.horaFin()).franja(f.franja()).build()));
+                                .horaFin(f.horaFin()).franja(f.franja()).activa(true).build()));
                 totalFranjas++;
+                if (grupo.getId() != null) {
+                    franjasVigentesEnArchivo
+                            .computeIfAbsent(grupo.getId(), k -> new HashSet<>())
+                            .add(claveFranja(f.diaSemana(), f.horaInicio(), f.horaFin()));
+                }
 
                 String salon = f.salon() == null ? "" : f.salon().trim();
                 if (Boolean.TRUE.equals(f.virtual())) {
@@ -199,8 +215,48 @@ public class FranjaImportService {
         }
 
         if (!errores.isEmpty()) throw new ImportacionInvalidaException(errores);
+
+        // Reconciliación por grupo: el archivo es un snapshot de los grupos que
+        // trae. Las franjas activas de esos grupos que ya no aparecen quedan
+        // inactivas y sus eventos futuros dejan de aplicarse; no se bloquea la
+        // importación, solo se informa cuántos cambios quedaron sin efecto.
+        int cambiosPuntualesSinEfecto = 0;
+        for (Map.Entry<Integer, Set<String>> tocado : franjasVigentesEnArchivo.entrySet()) {
+            for (FranjaAcademica existente : franjas.findByGrupoIdAndActivaTrue(tocado.getKey())) {
+                if (tocado.getValue().contains(claveFranja(
+                        existente.getDiaSemana(), existente.getHoraInicio(), existente.getHoraFin()))) {
+                    continue;
+                }
+                existente.setActiva(false);
+                franjas.save(existente);
+                cambiosPuntualesSinEfecto += cambiosFuturosSinEfecto(existente.getId());
+            }
+        }
+
         return new Creada(totalGrupos, totalFranjas, conSalon, sinSalon, virtuales,
-                omitidas.size(), omitidas, colisiones);
+                omitidas.size(), omitidas, colisiones, cambiosPuntualesSinEfecto);
+    }
+
+    private static String claveFranja(Integer diaSemana, LocalTime horaInicio, LocalTime horaFin) {
+        return diaSemana + "|" + horaInicio + "|" + horaFin;
+    }
+
+    // Cuenta las fechas futuras cuyo último evento sigue siendo un CAMBIO: al
+    // desactivar la franja esos cambios dejan de aplicarse en horarios y en el
+    // doble bloqueo.
+    private int cambiosFuturosSinEfecto(Integer franjaId) {
+        if (franjaId == null) return 0;
+        Map<LocalDate, CambioPuntualAula> ultimoPorFecha = new LinkedHashMap<>();
+        for (CambioPuntualAula evento : cambios
+                .findByFranjaIdAndFechaClaseGreaterThanEqualOrderByFechaClaseAscIdAsc(
+                        franjaId, LocalDate.now())) {
+            ultimoPorFecha.put(evento.getFechaClase(), evento);
+        }
+        int total = 0;
+        for (CambioPuntualAula evento : ultimoPorFecha.values()) {
+            if (evento.getTipoEvento() == TipoEventoCambioAula.CAMBIO) total++;
+        }
+        return total;
     }
 
     //el nombre es la única pista que trae el libro: por eso se agrupan todas las
