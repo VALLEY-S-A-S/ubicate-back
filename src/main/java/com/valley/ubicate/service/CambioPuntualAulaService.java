@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -12,6 +13,9 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.CambioResponse;
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximaClase;
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximasResponse;
 import com.valley.ubicate.enums.TipoEventoCambioAula;
 import com.valley.ubicate.exception.CambioPuntualAulaException;
 import com.valley.ubicate.exception.CodigoErrorAula;
@@ -19,6 +23,8 @@ import com.valley.ubicate.model.AsignacionEspacio;
 import com.valley.ubicate.model.CambioPuntualAula;
 import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.FranjaAcademica;
+import com.valley.ubicate.model.Grupo;
+import com.valley.ubicate.model.PeriodoAcademico;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.CambioPuntualAulaRepository;
@@ -47,6 +53,7 @@ public class CambioPuntualAulaService {
     private final EspacioRepository espacios;
     private final CambioPuntualAulaRepository cambios;
     private final DisponibilidadEspacioService disponibilidad;
+    private final PeriodoAcademicoService periodos;
     private final Clock clock;
 
     public CambioPuntualAulaService(UsuarioRepository usuarios,
@@ -55,6 +62,7 @@ public class CambioPuntualAulaService {
             EspacioRepository espacios,
             CambioPuntualAulaRepository cambios,
             DisponibilidadEspacioService disponibilidad,
+            PeriodoAcademicoService periodos,
             Clock clock) {
         this.usuarios = usuarios;
         this.franjas = franjas;
@@ -62,6 +70,7 @@ public class CambioPuntualAulaService {
         this.espacios = espacios;
         this.cambios = cambios;
         this.disponibilidad = disponibilidad;
+        this.periodos = periodos;
         this.clock = clock;
     }
 
@@ -133,6 +142,98 @@ public class CambioPuntualAulaService {
         return cambios.saveAndFlush(evento);
     }
 
+    //@HU-25 - variantes que expone el controlador; mantienen la transacción
+    //abierta para poder mapear el evento guardado a su DTO.
+    @Transactional
+    public CambioResponse cambiarResponse(String correoDocente, Integer franjaId,
+            Integer espacioDestinoId) {
+        return aRespuesta(cambiar(correoDocente, franjaId, espacioDestinoId),
+                "El salón de la clase fue actualizado.");
+    }
+
+    @Transactional
+    public CambioResponse cancelarResponse(String correoDocente, Integer franjaId) {
+        return aRespuesta(cancelar(correoDocente, franjaId),
+                "La clase volvió a su salón habitual.");
+    }
+
+    //@HU-25 - próxima ocurrencia futura de cada franja activa del docente.
+    //Las clases cuya próxima ocurrencia ya empezó no son accionables y se
+    //omiten en vez de romper la lista completa.
+    @Transactional(readOnly = true)
+    public ProximasResponse proximas(String correoDocente) {
+        LocalDateTime ahora = LocalDateTime.now(clock.withZone(ZONA));
+        Usuario docente = docenteVerificado(correoDocente);
+        PeriodoAcademico periodo = periodos.vigente(ahora.toLocalDate()).orElse(null);
+        if (periodo == null) {
+            return new ProximasResponse(List.of());
+        }
+
+        List<ProximaClase> contenido = new ArrayList<>();
+        for (FranjaAcademica franja : franjas.findActivasDelDocente(docente.getId(), periodo.getId())) {
+            LocalDate fechaClase;
+            try {
+                fechaClase = fechaObjetivo(franja, ahora);
+            } catch (CambioPuntualAulaException noAccionable) {
+                continue;
+            }
+            Espacio habitual = asignaciones.findVigentesDeFranja(franja.getId(), fechaClase).stream()
+                    .findFirst()
+                    .map(AsignacionEspacio::getEspacio)
+                    .orElse(null);
+            if (habitual == null) {
+                continue;
+            }
+            Espacio efectivo = espacioEfectivo(franja, fechaClase, habitual);
+            Grupo grupo = franja.getGrupo();
+            contenido.add(new ProximaClase(
+                    franja.getId(),
+                    grupo == null ? null : grupo.getId(),
+                    grupo == null ? null : grupo.getCodigo(),
+                    grupo == null || grupo.getAsignatura() == null ? null : grupo.getAsignatura().getNombre(),
+                    grupo == null || grupo.getAsignatura() == null ? null : grupo.getAsignatura().getCodigo(),
+                    fechaClase,
+                    franja.getDiaSemana(),
+                    franja.getHoraInicio(),
+                    franja.getHoraFin(),
+                    habitual.getId(),
+                    habitual.getNombre(),
+                    efectivo.getId(),
+                    efectivo.getNombre(),
+                    !efectivo.getId().equals(habitual.getId())));
+        }
+        return new ProximasResponse(List.copyOf(contenido));
+    }
+
+    private CambioResponse aRespuesta(CambioPuntualAula evento, String mensaje) {
+        FranjaAcademica franja = evento.getFranja();
+        Espacio habitual = evento.getEspacioHabitual();
+        Espacio efectivo = espacioEfectivo(franja, evento.getFechaClase(), habitual);
+        Grupo grupo = franja == null ? null : franja.getGrupo();
+        return new CambioResponse(
+                evento.getId(),
+                evento.getTipoEvento() == null ? null : evento.getTipoEvento().name(),
+                franja == null ? null : franja.getId(),
+                grupo == null ? null : grupo.getId(),
+                grupo == null || grupo.getAsignatura() == null ? null : grupo.getAsignatura().getNombre(),
+                evento.getFechaClase(),
+                franja == null ? 0 : franja.getDiaSemana(),
+                franja == null ? null : franja.getHoraInicio(),
+                franja == null ? null : franja.getHoraFin(),
+                habitual == null ? null : habitual.getId(),
+                habitual == null ? null : habitual.getNombre(),
+                efectivo == null ? null : efectivo.getId(),
+                efectivo == null ? null : efectivo.getNombre(),
+                evento.getTipoEvento() == TipoEventoCambioAula.CAMBIO,
+                mensaje);
+    }
+
+    private Espacio espacioEfectivo(FranjaAcademica franja, LocalDate fecha, Espacio habitual) {
+        Espacio efectivo = franja == null || habitual == null ? null
+                : disponibilidad.espacioEfectivo(franja, fecha, habitual);
+        return efectivo == null ? habitual : efectivo;
+    }
+
     //@HU-25 - próxima ocurrencia: la fecha de este día de la semana; si esa
     //clase ya empezó se rechaza en vez de saltar en silencio a la semana
     //siguiente, para no cambiar una clase distinta de la que ve el docente.
@@ -146,12 +247,7 @@ public class CambioPuntualAulaService {
     }
 
     private FranjaAcademica franjaDelDocente(String correo, Integer franjaId) {
-        Usuario docente = usuarios.findByCorreoInstitucional(AccountService.normalizar(correo))
-                .orElseThrow(() -> new CambioPuntualAulaException(
-                        CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE));
-        if (docente.getRol() == null || !ROL_DOCENTE.equals(docente.getRol().getNombre())) {
-            throw new CambioPuntualAulaException(CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE);
-        }
+        Usuario docente = docenteVerificado(correo);
         if (franjaId == null) {
             throw new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA);
         }
@@ -166,6 +262,16 @@ public class CambioPuntualAulaService {
             throw new CambioPuntualAulaException(CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE);
         }
         return franja;
+    }
+
+    private Usuario docenteVerificado(String correo) {
+        Usuario docente = usuarios.findByCorreoInstitucional(AccountService.normalizar(correo))
+                .orElseThrow(() -> new CambioPuntualAulaException(
+                        CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE));
+        if (docente.getRol() == null || !ROL_DOCENTE.equals(docente.getRol().getNombre())) {
+            throw new CambioPuntualAulaException(CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE);
+        }
+        return docente;
     }
 
     private AsignacionEspacio asignacionHabitual(FranjaAcademica franja, LocalDate fechaClase) {

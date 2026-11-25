@@ -139,6 +139,14 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.CONFLICT, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
     }
 
+    //@HU-25 - contrato estable {codigo, mensaje} del cambio puntual de aula.
+    //El móvil decide el flujo por `codigo`, nunca por el texto de `mensaje`.
+    @ExceptionHandler(CambioPuntualAulaException.class)
+    public ResponseEntity<Map<String, String>> handleCambioPuntualAula(CambioPuntualAulaException e) {
+        return ResponseEntity.status(e.getCodigo().getStatus())
+                .body(Map.of("codigo", e.getCodigo().name(), "mensaje", e.getCodigo().getMensaje()));
+    }
+
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> handleMessageNotReadable(HttpMessageNotReadableException e) {
         String field = "body";

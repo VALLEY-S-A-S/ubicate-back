@@ -44,6 +44,7 @@ class HorarioPublicoServiceTest {
     @Mock FranjaAcademicaRepository franjas;
     @Mock AsignacionEspacioRepository asignaciones;
     @Mock PeriodoAcademicoService periodos;
+    @Mock DisponibilidadEspacioService disponibilidad;
     @InjectMocks HorarioPublicoService servicio;
 
     private final PeriodoAcademico periodo = PeriodoAcademico.builder()

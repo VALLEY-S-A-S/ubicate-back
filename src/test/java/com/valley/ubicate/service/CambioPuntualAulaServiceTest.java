@@ -74,10 +74,13 @@ class CambioPuntualAulaServiceTest {
     @Mock
     private ReservaRepository reservas;
 
+    @Mock
+    private PeriodoAcademicoService periodos;
+
     private CambioPuntualAulaService servicio(LocalDateTime ahora) {
         var disponibilidad = new DisponibilidadEspacioService(asignaciones, reservas, cambios);
         return new CambioPuntualAulaService(usuarios, franjas, asignaciones, espacios,
-                cambios, disponibilidad, Clock.fixed(ahora.atZone(ZONA).toInstant(), ZONA));
+                cambios, disponibilidad, periodos, Clock.fixed(ahora.atZone(ZONA).toInstant(), ZONA));
     }
 
     @Test

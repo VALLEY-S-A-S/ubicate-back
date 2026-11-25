@@ -60,6 +60,9 @@ class HorarioServiceTest {
     @Mock
     private SedeService sedeService;
 
+    @Mock
+    private DisponibilidadEspacioService disponibilidad;
+
     @InjectMocks
     private HorarioService horarioService;
 

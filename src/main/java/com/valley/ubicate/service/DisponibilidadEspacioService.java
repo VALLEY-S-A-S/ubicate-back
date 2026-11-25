@@ -14,8 +14,10 @@ import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.enums.TipoEventoCambioAula;
 import com.valley.ubicate.exception.CambioPuntualAulaException;
 import com.valley.ubicate.exception.CodigoErrorAula;
+import com.valley.ubicate.model.AsignacionEspacio;
 import com.valley.ubicate.model.CambioPuntualAula;
 import com.valley.ubicate.model.Espacio;
+import com.valley.ubicate.model.FranjaAcademica;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.CambioPuntualAulaRepository;
 import com.valley.ubicate.repository.ReservaRepository;
@@ -136,5 +138,42 @@ public class DisponibilidadEspacioService {
                 throw new CambioPuntualAulaException(CodigoErrorAula.SEDE_INCORRECTA);
             }
         }
+    }
+
+    /**
+     * Salón efectivo de una franja en una fecha concreta: el del último evento
+     * si es un CAMBIO, o el habitual. Se ignoran las franjas retiradas, las
+     * fechas que no caen en el día de la clase y los eventos que ya no son el
+     * último de su (franja, fecha).
+     */
+    public Espacio espacioEfectivo(FranjaAcademica franja, LocalDate fecha, Espacio habitual) {
+        if (habitual == null || franja == null || fecha == null || !franja.isActiva()) {
+            return habitual;
+        }
+        if (fecha.getDayOfWeek().getValue() != franja.getDiaSemana()) {
+            return habitual;
+        }
+        return cambios.findTopByFranjaIdAndFechaClaseOrderByIdDesc(franja.getId(), fecha)
+                .filter(evento -> evento.getTipoEvento() == TipoEventoCambioAula.CAMBIO)
+                .map(CambioPuntualAula::getEspacioNuevo)
+                .orElse(habitual);
+    }
+
+    /**
+     * Variante para proyectar horarios: además de la franja y la fecha exige
+     * que la asignación esté vigente ese día, que es la condición con la que
+     * se creó el evento de cambio.
+     */
+    public Espacio espacioEfectivo(FranjaAcademica franja, LocalDate fecha, AsignacionEspacio asignacion) {
+        if (asignacion == null) {
+            return null;
+        }
+        Espacio habitual = asignacion.getEspacio();
+        if (fecha == null || habitual == null
+                || fecha.isBefore(asignacion.getVigenteDesde())
+                || fecha.isAfter(asignacion.getVigenteHasta())) {
+            return habitual;
+        }
+        return espacioEfectivo(franja, fecha, habitual);
     }
 }

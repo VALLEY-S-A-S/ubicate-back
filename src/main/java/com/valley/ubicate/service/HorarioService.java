@@ -70,19 +70,22 @@ public class HorarioService {
     private final PisoRepository pisoRepository;
     private final BloqueRepository bloqueRepository;
     private final SedeService sedeService;
+    private final DisponibilidadEspacioService disponibilidad;
 
     public HorarioService(EspacioRepository espacioRepository,
             AsignacionEspacioRepository asignacionEspacioRepository,
             TipoEspacioRepository tipoEspacioRepository,
             PisoRepository pisoRepository,
             BloqueRepository bloqueRepository,
-            SedeService sedeService) {
+            SedeService sedeService,
+            DisponibilidadEspacioService disponibilidad) {
         this.espacioRepository = espacioRepository;
         this.asignacionEspacioRepository = asignacionEspacioRepository;
         this.tipoEspacioRepository = tipoEspacioRepository;
         this.pisoRepository = pisoRepository;
         this.bloqueRepository = bloqueRepository;
         this.sedeService = sedeService;
+        this.disponibilidad = disponibilidad;
     }
 
     //@lady vidal
@@ -198,7 +201,11 @@ public class HorarioService {
                 continue;
             }
 
-            agregarOcupacion(ocupaciones, asignacion.getEspacio().getId(),
+            //@HU-25 - la clase se dibuja en el salón efectivo de su fecha:
+            //si hay un cambio puntual vigente la ocupación pasa a la fila del
+            //salón nuevo; el habitual deja de mostrarla ese día.
+            Espacio efectivo = espacioEfectivo(asignacion, fechaDia);
+            agregarOcupacion(ocupaciones, efectivo.getId(),
                     toOcupacion(asignacion, inicio, fin));
         }
 
@@ -217,6 +224,12 @@ public class HorarioService {
         if (ocupacion != null) {
             ocupaciones.computeIfAbsent(espacioId, k -> new ArrayList<>()).add(ocupacion);
         }
+    }
+
+    private Espacio espacioEfectivo(AsignacionEspacio asignacion, LocalDate fechaDia) {
+        Espacio efectivo = disponibilidad.espacioEfectivo(
+                asignacion.getFranja(), fechaDia, asignacion);
+        return efectivo == null ? asignacion.getEspacio() : efectivo;
     }
 
     //@lady vidal

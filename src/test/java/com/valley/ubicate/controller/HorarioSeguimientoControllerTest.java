@@ -78,7 +78,7 @@ class HorarioSeguimientoControllerTest {
 
     @Test
     void mios_estudiante_retornaSuHorario() throws Exception {
-        when(servicio.consultarMios(eq(CORREO_ESTUDIANTE), isNull()))
+        when(servicio.consultarMios(eq(CORREO_ESTUDIANTE), isNull(), isNull()))
                 .thenReturn(respuesta());
 
         mockMvc.perform(get("/api/horarios/mios")
@@ -91,12 +91,26 @@ class HorarioSeguimientoControllerTest {
                 .andExpect(jsonPath("$.contenido[0].grupoId").value(101))
                 .andExpect(jsonPath("$.contenido[0].estado").value("EN_CURSO"));
 
-        verify(servicio).consultarMios(CORREO_ESTUDIANTE, null);
+        verify(servicio).consultarMios(CORREO_ESTUDIANTE, null, null);
+    }
+
+    //@HU-25 - la fecha viaja al servidor para resolver el salón efectivo
+    @Test
+    void mios_conFecha_laPasaAlServicio() throws Exception {
+        when(servicio.consultarMios(eq(CORREO_DOCENTE), isNull(),
+                eq(java.time.LocalDate.of(2026, 12, 1))))
+                .thenReturn(respuesta());
+
+        mockMvc.perform(get("/api/horarios/mios").param("fecha", "2026-12-01")
+                        .with(user(CORREO_DOCENTE).roles("DOCENTE")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.contenido[0].franjaId").value(55))
+                .andExpect(jsonPath("$.fechaConsultada").value("2026-11-20"));
     }
 
     @Test
     void mios_docente_retornaSuHorario() throws Exception {
-        when(servicio.consultarMios(eq(CORREO_DOCENTE), eq(5)))
+        when(servicio.consultarMios(eq(CORREO_DOCENTE), eq(5), isNull()))
                 .thenReturn(respuesta());
 
         mockMvc.perform(get("/api/horarios/mios").param("diaSemana", "5")
@@ -114,7 +128,7 @@ class HorarioSeguimientoControllerTest {
 
     @Test
     void mios_diaInvalido_retorna400() throws Exception {
-        when(servicio.consultarMios(eq(CORREO_ESTUDIANTE), eq(9)))
+        when(servicio.consultarMios(eq(CORREO_ESTUDIANTE), eq(9), isNull()))
                 .thenThrow(new IllegalArgumentException("diaSemana debe estar entre 1 y 7"));
 
         mockMvc.perform(get("/api/horarios/mios").param("diaSemana", "9")
@@ -166,12 +180,14 @@ class HorarioSeguimientoControllerTest {
 
     private HorarioMiosResponse respuesta() {
         return new HorarioMiosResponse(5,
+                java.time.LocalDate.of(2026, 11, 20),
                 OffsetDateTime.of(2026, 11, 20, 10, 30, 0, 0, ZoneOffset.ofHours(-5)),
                 "2026-2", List.of(101), List.of(new SesionMia(
                         101, "50", "2135-111023C-50", "MATEMÁTICAS BÁSICAS", "111023C",
                         "EDWIN LOAIZA ACUÑA", 5, "Viernes",
                         LocalTime.of(10, 0), LocalTime.of(12, 0), "AM",
                         EstadoSesionHorario.EN_CURSO, "Palmira", "109", "Bloque A", 1,
-                        "PRESENCIAL", "2026-2")));
+                        "PRESENCIAL", "2026-2", 55,
+                        java.time.LocalDate.of(2026, 11, 20), "109", false)));
     }
 }

@@ -123,6 +123,13 @@ public class SecurityConfig {
                         //la seleccion de grupos se guarda exclusivamente desde estudiantes
                         .requestMatchers(HttpMethod.GET, "/api/horarios/mios")
                         .hasAnyRole(RolesUsuario.HORARIOS_MIOS.toArray(String[]::new))
+                        // HU-25: cambio puntual de salón exclusivo del docente
+                        .requestMatchers(HttpMethod.GET, "/api/horarios/mios/proximas")
+                        .hasRole("DOCENTE")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/horarios/mios/*/cambio-puntual",
+                                "/api/horarios/mios/*/cambio-puntual/cancelacion")
+                        .hasRole("DOCENTE")
                         .requestMatchers(HttpMethod.PUT, "/api/horarios/seguimiento")
                         .hasAnyRole(RolesUsuario.HORARIOS_SEGUIMIENTO.toArray(String[]::new))
 
