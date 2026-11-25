@@ -77,10 +77,14 @@ class CambioPuntualAulaServiceTest {
     @Mock
     private PeriodoAcademicoService periodos;
 
+    @Mock
+    private org.springframework.context.ApplicationEventPublisher publicador;
+
     private CambioPuntualAulaService servicio(LocalDateTime ahora) {
         var disponibilidad = new DisponibilidadEspacioService(asignaciones, reservas, cambios);
         return new CambioPuntualAulaService(usuarios, franjas, asignaciones, espacios,
-                cambios, disponibilidad, periodos, Clock.fixed(ahora.atZone(ZONA).toInstant(), ZONA));
+                cambios, disponibilidad, periodos, publicador,
+                Clock.fixed(ahora.atZone(ZONA).toInstant(), ZONA));
     }
 
     @Test

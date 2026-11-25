@@ -40,8 +40,8 @@ class ReservaMailQueueIT {
     @Autowired
     JdbcTemplate jdbc;
 
-    @MockBean
-    org.springframework.mail.javamail.JavaMailSender smtp;
+    @Autowired
+    InMemoryCorreoTransport correos;
 
     int reservaId;
     int mailId;
@@ -65,8 +65,7 @@ class ReservaMailQueueIT {
                 + "values (?,?,?,?,true,?,?)", adminId, reservaId, "RESERVA_OPERATIVA", "PENDIENTE",
                 LocalDateTime.now(), LocalDateTime.now());
         mailId = jdbc.queryForObject("select max(id) from envio_correo", Integer.class);
-        when(smtp.createMimeMessage()).thenAnswer(
-                invocation -> new MimeMessage(Session.getInstance(new Properties())));
+        correos.limpiar();
     }
 
     String estado() {
@@ -78,7 +77,7 @@ class ReservaMailQueueIT {
         worker.procesar();
 
         assertThat(estado()).isEqualTo("ENVIADO");
-        verify(smtp).send(any(MimeMessage.class));
+        assertThat(correos.enviados()).hasSize(1);
     }
 
     @Test
@@ -88,6 +87,6 @@ class ReservaMailQueueIT {
         worker.procesar();
 
         assertThat(estado()).isEqualTo("CANCELADO");
-        verify(smtp, never()).send(any(MimeMessage.class));
+        assertThat(correos.enviados()).isEmpty();
     }
 }

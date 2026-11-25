@@ -1,0 +1,177 @@
+package com.valley.ubicate.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import org.mockito.ArgumentCaptor;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.env.Environment;
+
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.SolicitudSalaSistemasRequest;
+import com.valley.ubicate.enums.EstadoEspacio;
+import com.valley.ubicate.exception.CambioPuntualAulaException;
+import com.valley.ubicate.exception.CodigoErrorAula;
+import com.valley.ubicate.model.Espacio;
+import com.valley.ubicate.model.Rol;
+import com.valley.ubicate.model.Sede;
+import com.valley.ubicate.model.TipoEspacio;
+import com.valley.ubicate.model.Usuario;
+import com.valley.ubicate.repository.EspacioRepository;
+import com.valley.ubicate.repository.UsuarioRepository;
+
+//@HU-25 - seguridad del formulario de Sala de sistemas: destino solo por
+//variable de entorno, fail-fast en prod, copia al solicitante, sanitización
+//y límite de envíos.
+@ExtendWith(MockitoExtension.class)
+class SolicitudSalaSistemasServiceTest {
+
+    private static final ZoneId ZONA = ZoneId.of("America/Bogota");
+    private static final String DESTINO_TEST = "solicitudes-test@example.com";
+    private static final String SOLICITANTE = "docente@example.com";
+
+    @Mock
+    private CorreoTransport transporte;
+
+    @Mock
+    private UsuarioRepository usuarios;
+
+    @Mock
+    private EspacioRepository espacios;
+
+    @Mock
+    private Environment environment;
+
+    private SolicitudSalaSistemasService servicio(String destinatario, String... perfiles) {
+        lenient().when(environment.getActiveProfiles()).thenReturn(perfiles);
+        return new SolicitudSalaSistemasService(
+                transporte, usuarios, espacios, environment,
+                Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZONA), destinatario);
+    }
+
+    @Test
+    void sanitizar_quitaSaltosDeLineaYCaracteresDeControl() {
+        String limpio = SolicitudSalaSistemasService.sanitizar(
+                "Necesito el aula\r\npara la práctica\ty fin\r\nde\r\nlínea");
+
+        assertThat(limpio).isEqualTo("Necesito el aula para la práctica y fin de línea");
+        assertThat(limpio).doesNotContain("\r").doesNotContain("\n");
+    }
+
+    @Test
+    void sanitizar_limitaLaDescripcion() {
+        String largo = "x".repeat(SolicitudSalaSistemasService.MAX_DESCRIPCION + 50);
+
+        assertThat(SolicitudSalaSistemasService.sanitizar(largo))
+                .hasSize(SolicitudSalaSistemasService.MAX_DESCRIPCION);
+        assertThat(SolicitudSalaSistemasService.sanitizar(null)).isEmpty();
+    }
+
+    @Test
+    void enviar_usaElDestinoDelEntornoYCopiaAlSolicitante() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+
+        service.enviar(solicitud("Primera línea\r\nsegunda línea"), SOLICITANTE);
+
+        var captor = ArgumentCaptor.forClass(CorreoMensaje.class);
+        verify(transporte).enviar(captor.capture());
+        CorreoMensaje enviado = captor.getValue();
+        assertThat(enviado.destinatario()).isEqualTo(DESTINO_TEST);
+        assertThat(enviado.copia()).isEqualTo(SOLICITANTE);
+        // la descripción llega en una sola línea: sin CRLF del usuario
+        assertThat(enviado.texto()).contains("Primera línea segunda línea");
+        assertThat(enviado.asunto()).contains("01/12/2026");
+    }
+
+    @Test
+    void enviar_destinoVacio_lanzaConfiguracionNoDisponible() {
+        var service = servicio("", "dev");
+
+        assertThatThrownBy(() -> service.enviar(solicitud("x"), SOLICITANTE))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        e -> assertThat(e.getCodigo())
+                                .isEqualTo(CodigoErrorAula.CONFIGURACION_SALA_SISTEMAS));
+    }
+
+    @Test
+    void sinPerfilProd_sinDestino_noFallaAlArrancar() {
+        var service = servicio("", "dev");
+
+        assertThatCode(service::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
+    void conPerfilProd_sinDestino_fallaAlArrancar() {
+        var service = servicio("", "prod");
+
+        assertThatThrownBy(service::afterPropertiesSet)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("UBICATE_SALA_SISTEMAS_DESTINATARIO");
+    }
+
+    @Test
+    void enviar_superaElLimite_lanzaLimiteDeSolicitudes() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+
+        for (int i = 0; i < SolicitudSalaSistemasService.LIMITE_ENVIOS; i++) {
+            service.enviar(solicitud("solicitud " + i), SOLICITANTE);
+        }
+
+        assertThatThrownBy(() -> service.enviar(solicitud("demasiada"), SOLICITANTE))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        e -> assertThat(e.getCodigo()).isEqualTo(CodigoErrorAula.LIMITE_SOLICITUDES));
+    }
+
+    @Test
+    void enviar_espacioQueNoEsSalaDeSistemas_lanzaSolicitudInvalida() {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+        when(espacios.findById(510)).thenReturn(Optional.of(Espacio.builder()
+                .id(510).estado(EstadoEspacio.DISPONIBLE)
+                .tipoEspacio(TipoEspacio.builder().id(2).nombre("Salón").build())
+                .sede(Sede.builder().id(1).nombre("Palmira").build())
+                .build()));
+
+        assertThatThrownBy(() -> service.enviar(solicitud("x"), SOLICITANTE))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        e -> assertThat(e.getCodigo()).isEqualTo(CodigoErrorAula.SOLICITUD_INVALIDA));
+    }
+
+    private void stubSolicitanteYEspacio() {
+        when(usuarios.findByCorreoInstitucional(any())).thenReturn(Optional.of(Usuario.builder()
+                .id(7)
+                .nombre("Ana Torres")
+                .correoInstitucional(SOLICITANTE)
+                .rol(Rol.builder().nombre("DOCENTE").build())
+                .build()));
+        when(espacios.findById(510)).thenReturn(Optional.of(Espacio.builder()
+                .id(510).estado(EstadoEspacio.DISPONIBLE)
+                .tipoEspacio(TipoEspacio.builder().id(1).nombre("Sala de sistemas").build())
+                .sede(Sede.builder().id(1).nombre("Palmira").build())
+                .build()));
+    }
+
+    private SolicitudSalaSistemasRequest solicitud(String descripcion) {
+        return new SolicitudSalaSistemasRequest("CAMBIO_CLASE", 55, 510,
+                LocalDate.of(2026, 12, 1), LocalTime.of(8, 0), LocalTime.of(10, 0), descripcion);
+    }
+}

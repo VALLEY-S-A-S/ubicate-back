@@ -10,9 +10,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.CambioAulaCorreoEvent;
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.CambioResponse;
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximaClase;
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximasResponse;
@@ -54,6 +56,7 @@ public class CambioPuntualAulaService {
     private final CambioPuntualAulaRepository cambios;
     private final DisponibilidadEspacioService disponibilidad;
     private final PeriodoAcademicoService periodos;
+    private final ApplicationEventPublisher publicador;
     private final Clock clock;
 
     public CambioPuntualAulaService(UsuarioRepository usuarios,
@@ -63,6 +66,7 @@ public class CambioPuntualAulaService {
             CambioPuntualAulaRepository cambios,
             DisponibilidadEspacioService disponibilidad,
             PeriodoAcademicoService periodos,
+            ApplicationEventPublisher publicador,
             Clock clock) {
         this.usuarios = usuarios;
         this.franjas = franjas;
@@ -71,6 +75,7 @@ public class CambioPuntualAulaService {
         this.cambios = cambios;
         this.disponibilidad = disponibilidad;
         this.periodos = periodos;
+        this.publicador = publicador;
         this.clock = clock;
     }
 
@@ -147,14 +152,27 @@ public class CambioPuntualAulaService {
     @Transactional
     public CambioResponse cambiarResponse(String correoDocente, Integer franjaId,
             Integer espacioDestinoId) {
-        return aRespuesta(cambiar(correoDocente, franjaId, espacioDestinoId),
+        CambioResponse respuesta = aRespuesta(
+                cambiar(correoDocente, franjaId, espacioDestinoId),
                 "El salón de la clase fue actualizado.");
+        publicador.publishEvent(new CambioAulaCorreoEvent(correoDocente,
+                nombreDe(correoDocente), respuesta));
+        return respuesta;
     }
 
     @Transactional
     public CambioResponse cancelarResponse(String correoDocente, Integer franjaId) {
-        return aRespuesta(cancelar(correoDocente, franjaId),
+        CambioResponse respuesta = aRespuesta(cancelar(correoDocente, franjaId),
                 "La clase volvió a su salón habitual.");
+        publicador.publishEvent(new CambioAulaCorreoEvent(correoDocente,
+                nombreDe(correoDocente), respuesta));
+        return respuesta;
+    }
+
+    private String nombreDe(String correo) {
+        return usuarios.findByCorreoInstitucional(AccountService.normalizar(correo))
+                .map(Usuario::getNombre)
+                .orElse(null);
     }
 
     //@HU-25 - próxima ocurrencia futura de cada franja activa del docente.

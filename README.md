@@ -504,3 +504,36 @@ requiere migración; también sirve para enlaces enviados previamente.
 `ActivationInfoTest` y `BootstrapHttpTest` cubren contrato, errores y ausencia
 de modificaciones. `AccountIT` comprueba consulta repetida, activación posterior
 y rechazo sin correo después de usar o vencer el enlace.
+
+## HU-25: correo y perfiles de envio
+
+El cambio puntual de salon y el formulario de Sala de sistemas envian correos
+despues del commit (`@TransactionalEventListener(AFTER_COMMIT)`): un fallo de
+SMTP nunca revierte el cambio, solo queda registrado en el log con docente,
+franja y fecha para poder reenviarlo a mano. No se usa la cola de reservas
+(V25) porque esta atada a `Reserva` y no admite copias ni mensajes genericos.
+
+### Transporte por perfil
+
+| Perfil | Transporte |
+| --- | --- |
+| `test` | `InMemoryCorreoTransport`: captura en memoria, sin red. El bean`SmtpCorreoTransport` no se crea (`CorreoProfileSecurityIT` lo verifica). |
+| `dev` / cualquier perfil que no sea `prod` | SMTP sandbox de Mailtrap
+(`application-dev.properties` lo fija; ademas `CorreoConfig` rechaza un`MAIL_HOST` que no apunte a Mailtrap). |
+| `prod` | SMTP o API de Mailtrap segun `MAILTRAP`/`MAIL_HOST` del servidor. |
+
+### Variables de entorno
+
+`UBICATE_SALA_SISTEMAS_DESTINATARIO` es el unico origen del destinatario del
+formulario de Sala de sistemas y **no tiene valor por defecto**. En el perfil`prod` la aplicacion no arranca si falta (fail-fast); en los demas perfiles el
+endpoint responde 503 `CONFIGURACION_SALA_SISTEMAS`. Las credenciales SMTP o el
+token de Mailtrap llegan solo por `MAIL_USERNAME`/`MAIL_PASSWORD`/`MAILTRAP`.
+
+Las pruebas usan siempre `solicitudes-test@example.com` y direcciones
+`example.com`: ninguna prueba contiene direcciones reales de personas.
+
+### Solicitud de Sala de sistemas
+`POST /api/solicitudes/sala-sistemas` no crea reserva ni modifica el horario:
+solo envia el correo al responsable con copia al solicitante. El texto se
+sanaliza (sin CRLF ni caracteres de control, maximo 500 caracteres) y hay un
+limite de 5 envios por usuario cada 10 minutos (`LIMITE_SOLICITUDES`).

@@ -48,4 +48,22 @@ public final class CambioPuntualAulaDtos {
             boolean cambioPuntualActivo) {}
 
     public record ProximasResponse(List<ProximaClase> contenido) {}
+
+    //@HU-25 - evento liviano para el correo posterior al commit. No viaja la
+    //entidad porque la transaccion ya cerro sus relaciones perezosas.
+    public record CambioAulaCorreoEvent(
+            String correoDocente,
+            String nombreDocente,
+            CambioResponse cambio) {}
+
+    //@HU-25 - formulario externo de Sala de sistemas. No crea reserva ni
+    //cambia el horario: solo dispara el correo al responsable.
+    public record SolicitudSalaSistemasRequest(
+            String tipoSolicitud,
+            Integer franjaId,
+            Integer espacioId,
+            java.time.LocalDate fecha,
+            java.time.LocalTime horaInicio,
+            java.time.LocalTime horaFin,
+            String descripcion) {}
 }

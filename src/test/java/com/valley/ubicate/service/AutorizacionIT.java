@@ -45,7 +45,9 @@ class AutorizacionIT {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired ActivationMailWorker worker;
-    @MockBean JavaMailSender smtp;
+    //@HU-25 - el perfil test usa transporte en memoria: sin red y sin SMTP
+    @org.springframework.beans.factory.annotation.Autowired
+    com.valley.ubicate.service.InMemoryCorreoTransport correos;
     String adminToken;
     @BeforeEach void fixture() throws Exception {
         mvc.perform(get("/api/auth/bootstrap-status")).andExpect(status().isOk()).andExpect(jsonPath("$.requiresSetup").value(true));
@@ -89,13 +91,14 @@ class AutorizacionIT {
         adminToken=login("bootstrap@correounivalle.edu.co");
         int lote=importar(roles);
         var tokens=new HashMap<String,String>();
-        when(smtp.createMimeMessage()).thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
-        doAnswer(invocation -> {
-            var message=(MimeMessage)invocation.getArgument(0);message.saveChanges();
-            var matcher=java.util.regex.Pattern.compile("token=([0-9a-f]{64})").matcher(ActivationMailSenderTest.contenido(message,"text/plain"));
-            assertThat(matcher.find()).isTrue();tokens.put(message.getAllRecipients()[0].toString(),matcher.group(1));return null;
-        }).when(smtp).send(any(MimeMessage.class));
-        worker.procesar();assertThat(tokens).hasSize(4);
+        worker.procesar();
+        assertThat(correos.enviados()).hasSize(4);
+        for (com.valley.ubicate.service.CorreoMensaje mensaje : correos.enviados()) {
+            var matcher=java.util.regex.Pattern.compile("token=([0-9a-f]{64})").matcher(mensaje.texto());
+            assertThat(matcher.find()).isTrue();
+            tokens.put(mensaje.destinatario(), matcher.group(1));
+        }
+        assertThat(tokens).hasSize(4);
         for(String rol:roles) {
             String correo=correo(rol);
             mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
@@ -116,7 +119,7 @@ class AutorizacionIT {
         }
         mvc.perform(get("/api/auth/bootstrap-status")).andExpect(jsonPath("$.requiresSetup").value(false));
         assertThat(jdbc.queryForObject("select count(*) from usuario where estado_usuario='VERIFICADO'",Integer.class)).isEqualTo(5);
-        verify(smtp,times(4)).send(any(MimeMessage.class));
+        assertThat(correos.enviados()).hasSize(4);
     }
     @Test void rolActualDeBdSeImponeALaClaimSinReemitirToken() throws Exception {
         jdbc.update("update usuario set rol_id=(select id from rol where nombre='TECNICO') where correo_institucional=?",ADMIN);

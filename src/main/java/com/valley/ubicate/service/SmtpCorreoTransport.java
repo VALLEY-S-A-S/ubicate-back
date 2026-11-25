@@ -30,6 +30,10 @@ public class SmtpCorreoTransport implements CorreoTransport {
             helper.setFrom(from, fromName);
         }
         helper.setTo(mensaje.destinatario());
+        //@HU-25 - copia al solicitante del formulario de Sala de sistemas
+        if (mensaje.copia() != null && !mensaje.copia().isBlank()) {
+            helper.setCc(mensaje.copia());
+        }
         helper.setSubject(mensaje.asunto());
         helper.setText(mensaje.texto(), mensaje.html());
         if (mensaje.incluirLogo()) {
