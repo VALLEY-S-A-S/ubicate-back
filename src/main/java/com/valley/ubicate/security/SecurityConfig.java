@@ -172,6 +172,9 @@ public class SecurityConfig {
                         // @juan david - las reservas solo pueden ser creadas, consultadas o canceladas por usuarios institucionales con rol permitido
                         .requestMatchers("/api/reservas", "/api/reservas/**")
                         .hasAnyRole(RolesUsuario.RESERVAS.toArray(String[]::new))
+                        // HU-09: auditoria y trazabilidad solo para administracion
+                        .requestMatchers("/api/auditoria", "/api/auditoria/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(handling -> handling
