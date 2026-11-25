@@ -168,6 +168,7 @@ public class AuthService {
         return new com.valley.ubicate.dto.PerfilResponse(usuario.getId(), usuario.getNombre(),
                 usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
                 usuario.getSede() == null ? null : usuario.getSede().getId(),
+                usuario.getSede() == null ? null : usuario.getSede().getNombre(),
                 usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(), usuario.getCedulaOCodigo(), usuario.getCargo());
     }
 
