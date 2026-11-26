@@ -22,8 +22,17 @@ public class EvidenciaReporte {
     @JoinColumn(name = "reporte_id", nullable = false)
     private Reporte reporte;
 
-    @Column(name = "ruta_archivo", nullable = false)
+    @Column(name = "ruta_archivo")
     private String rutaArchivo;
+
+    @Column(name = "public_id", length = 255)
+    private String publicId;
+
+    @Column(name = "formato", length = 10)
+    private String formato;
+
+    @Column(name = "url_segura", length = 1000)
+    private String urlSegura;
 
     @Column(name = "tipo_archivo", nullable = false)
     private String tipoArchivo;

@@ -24,6 +24,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.valley.ubicate.dto.PageResponse;
 import com.valley.ubicate.dto.ReporteRequest;
 import com.valley.ubicate.dto.ReporteResponse;
+import com.valley.ubicate.service.EvidenciaDescargable;
 import com.valley.ubicate.service.ReporteService;
 
 import jakarta.validation.Valid;
@@ -99,7 +100,7 @@ public class ReporteController {
     // Entrega la imagen de evidencia en linea.
     public ResponseEntity<org.springframework.core.io.Resource> obtenerEvidencia(@PathVariable Integer id,
             Authentication authentication) {
-        ReporteService.EvidenciaDescargable evidencia = reporteService.obtenerEvidencia(id, authentication.getName());
+        EvidenciaDescargable evidencia = reporteService.obtenerEvidencia(id, authentication.getName());
         ContentDisposition disposition = ContentDisposition.inline()
                 .filename(evidencia.nombreArchivo(), StandardCharsets.UTF_8)
                 .build();
