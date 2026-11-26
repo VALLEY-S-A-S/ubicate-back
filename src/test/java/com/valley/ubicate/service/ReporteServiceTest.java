@@ -61,7 +61,7 @@ class ReporteServiceTest {
     @Mock private InventarioEspacioRepository inventarioRepository;
     @Mock private ElementoCatalogoRepository elementoRepository;
     @Mock private NotificacionService notificacionService;
-    @Mock private ReporteEvidenciaStorage evidenciaStorage;
+    @Mock private CloudinaryEvidenciaStorage evidenciaStorage;
 
     @InjectMocks private ReporteService reporteService;
 

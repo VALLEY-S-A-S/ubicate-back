@@ -33,7 +33,7 @@ public class ReporteEvidenciaStorage {
         this.directorio = Path.of(directorio).toAbsolutePath().normalize();
     }
 
-    public StoredEvidence guardar(MultipartFile archivo) {
+    public ValidatedEvidence validar(MultipartFile archivo) {
         if (archivo == null || archivo.isEmpty()) {
             throw new IllegalArgumentException("La imagen de evidencia esta vacia.");
         }
@@ -54,11 +54,19 @@ public class ReporteEvidenciaStorage {
             if (ImageIO.read(new ByteArrayInputStream(contenido)) == null) {
                 throw new IllegalArgumentException("El archivo no contiene una imagen valida.");
             }
+            return new ValidatedEvidence(contenido, extension, tipo);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("No se pudo leer la imagen de evidencia.");
+        }
+    }
 
+    public StoredEvidence guardar(MultipartFile archivo) {
+        ValidatedEvidence validada = validar(archivo);
+        try {
             Files.createDirectories(directorio);
-            String nombre = UUID.randomUUID() + "." + extension;
-            Files.write(directorio.resolve(nombre), contenido);
-            return new StoredEvidence(nombre, tipo);
+            String nombre = UUID.randomUUID() + "." + validada.extension();
+            Files.write(directorio.resolve(nombre), validada.contenido());
+            return new StoredEvidence(nombre, validada.tipoArchivo());
         } catch (IOException e) {
             throw new IllegalArgumentException("No se pudo guardar la imagen de evidencia.");
         }
@@ -91,4 +99,6 @@ public class ReporteEvidenciaStorage {
     }
 
     public record StoredEvidence(String nombreArchivo, String tipoArchivo) {}
+
+    public record ValidatedEvidence(byte[] contenido, String extension, String tipoArchivo) {}
 }

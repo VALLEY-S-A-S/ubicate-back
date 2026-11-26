@@ -3,7 +3,6 @@ package com.valley.ubicate.service;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -52,7 +51,7 @@ public class ReporteService {
     private final InventarioEspacioRepository inventarioRepository;
     private final ElementoCatalogoRepository elementoRepository;
     private final NotificacionService notificacionService;
-    private final ReporteEvidenciaStorage evidenciaStorage;
+    private final CloudinaryEvidenciaStorage evidenciaStorage;
 
     public ReporteService(ReporteRepository reporteRepository,
             EvidenciaReporteRepository evidenciaRepository,
@@ -63,7 +62,7 @@ public class ReporteService {
             InventarioEspacioRepository inventarioRepository,
             ElementoCatalogoRepository elementoRepository,
             NotificacionService notificacionService,
-            ReporteEvidenciaStorage evidenciaStorage) {
+            CloudinaryEvidenciaStorage evidenciaStorage) {
         this.reporteRepository = reporteRepository;
         this.evidenciaRepository = evidenciaRepository;
         this.tipoAnomaliaRepository = tipoAnomaliaRepository;
@@ -118,16 +117,18 @@ public class ReporteService {
                 .build());
 
         if (evidencia != null && !evidencia.isEmpty()) {
-            ReporteEvidenciaStorage.StoredEvidence almacenada = evidenciaStorage.guardar(evidencia);
+            CloudinaryEvidenciaStorage.StoredEvidence almacenada = evidenciaStorage.guardar(evidencia);
             try {
                 evidenciaRepository.saveAndFlush(EvidenciaReporte.builder()
                         .reporte(reporte)
-                        .rutaArchivo(almacenada.nombreArchivo())
+                        .publicId(almacenada.publicId())
+                        .formato(almacenada.formato())
+                        .urlSegura(almacenada.urlSegura())
                         .tipoArchivo(almacenada.tipoArchivo())
                         .creadoEn(LocalDateTime.now())
                         .build());
             } catch (RuntimeException e) {
-                evidenciaStorage.eliminar(almacenada.nombreArchivo());
+                evidenciaStorage.eliminar(almacenada.publicId());
                 throw e;
             }
         }
@@ -252,10 +253,7 @@ public class ReporteService {
 
         EvidenciaReporte evidencia = evidenciaRepository.findByReporteId(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
-        return new EvidenciaDescargable(
-                evidenciaStorage.cargar(evidencia.getRutaArchivo()),
-                evidencia.getTipoArchivo(),
-                evidencia.getRutaArchivo());
+        return evidenciaStorage.cargar(evidencia);
     }
 
     @Transactional(readOnly = true)
@@ -434,5 +432,4 @@ public class ReporteService {
                 .orElse(null);
     }
 
-    public record EvidenciaDescargable(Resource recurso, String tipoArchivo, String nombreArchivo) {}
 }
