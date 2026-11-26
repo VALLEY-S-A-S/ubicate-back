@@ -14,7 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 
 /**
- * V26 sobre un esquema que ya contiene filas de cambio_puntual_aula en su
+ * V27 sobre un esquema que ya contiene filas de cambio_puntual_aula en su
  * formato original (solo ligadas a una ocupación, sin franja ni fecha).
  * Comprueba que la migración no pierde filas, rellena el contexto de clase y
  * deja los CHECK guardados por franja_id para que el legado siga siendo válido.
@@ -40,15 +40,15 @@ class CambioPuntualAulaMigrationIT {
     JdbcTemplate jdbc;
 
     @Test
-    void v26ConservaLasFilasLegadoYRellenaElContextoDeClase() {
-        Flyway hasta25 = Flyway.configure()
+    void v27ConservaLasFilasLegadoYRellenaElContextoDeClase() {
+        Flyway hasta26 = Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
-                .target(MigrationVersion.fromVersion("25"))
+                .target(MigrationVersion.fromVersion("26"))
                 .cleanDisabled(false)
                 .load();
-        hasta25.clean();
-        hasta25.migrate();
+        hasta26.clean();
+        hasta26.migrate();
 
         int sede = jdbc.queryForObject("select id from sede where nombre='Palmira'", Integer.class);
         int tipo = jdbc.queryForObject("select min(id) from tipo_espacio", Integer.class);
@@ -105,12 +105,12 @@ class CambioPuntualAulaMigrationIT {
         int totalLegado = jdbc.queryForObject(
                 "select count(*) from cambio_puntual_aula", Integer.class);
 
-        Flyway hasta26 = Flyway.configure()
+        Flyway hasta27 = Flyway.configure()
                 .dataSource(dataSource)
                 .locations("classpath:db/migration")
-                .target(MigrationVersion.fromVersion("26"))
+                .target(MigrationVersion.fromVersion("27"))
                 .load();
-        hasta26.migrate();
+        hasta27.migrate();
 
         // (a) columnas agregadas
         assertThat(columnaExiste("franja_academica", "activa")).isTrue();

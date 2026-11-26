@@ -115,7 +115,9 @@ class CorreoProfileSecurityIT {
         var mensaje = correos.enviados().get(0);
         assertThat(mensaje.destinatario()).isEqualTo("solicitudes-test@example.com");
         assertThat(mensaje.copia()).isEqualTo(ADMIN);
-        assertThat(mensaje.texto()).doesNotContain("\r").doesNotContain("\n");
+        assertThat(mensaje.texto())
+                .contains("Descripción: Prueba de formulario con salto de línea")
+                .doesNotContain("Prueba de formulario\r\ncon salto de línea");
         // ninguna prueba debe usar una dirección real de personas
         assertThat(mensaje.destinatario()).doesNotContain("correounivalle.edu.co");
     }

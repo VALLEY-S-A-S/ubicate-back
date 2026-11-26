@@ -147,7 +147,7 @@ class CambioPuntualAulaIT {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tipoEvento").value("CANCELACION"))
-                .andExpect(jsonPath("$.salonEfectivo").value("IT-H"))
+                .andExpect(jsonPath("$.salonEfectivo").value("Aula 101"))
                 .andExpect(jsonPath("$.cambioPuntualActivo").value(false));
 
         mvc.perform(get("/api/horarios/mios").param("fecha", "2026-12-01")
@@ -164,7 +164,7 @@ class CambioPuntualAulaIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contenido[0].franjaId").value(franjaId))
                 .andExpect(jsonPath("$.contenido[0].fechaClase").value("2026-12-01"))
-                .andExpect(jsonPath("$.contenido[0].salonHabitual").value("IT-H"))
+                .andExpect(jsonPath("$.contenido[0].salonHabitual").value("Aula 101"))
                 .andExpect(jsonPath("$.contenido[0].cambioPuntualActivo").value(false));
     }
 

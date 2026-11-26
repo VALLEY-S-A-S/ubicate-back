@@ -94,7 +94,7 @@ public class SolicitudSalaSistemasService implements InitializingBean {
                 .orElseThrow(() -> new CambioPuntualAulaException(
                         CodigoErrorAula.SOLICITUD_INVALIDA));
         validar(request);
-        Espacio espacio = espacios.findById(request.espacioId())
+        Espacio espacio = espacios.findByIdConTipoEspacio(request.espacioId())
                 .orElseThrow(() -> new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA));
         if (espacio.getTipoEspacio() == null
                 || !TIPO_SALA_SISTEMAS.equalsIgnoreCase(espacio.getTipoEspacio().getNombre())) {

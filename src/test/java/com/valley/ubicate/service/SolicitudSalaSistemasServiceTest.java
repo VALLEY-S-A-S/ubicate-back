@@ -151,7 +151,7 @@ class SolicitudSalaSistemasServiceTest {
     void enviar_espacioQueNoEsSalaDeSistemas_lanzaSolicitudInvalida() {
         var service = servicio(DESTINO_TEST, "test");
         stubSolicitanteYEspacio();
-        when(espacios.findById(510)).thenReturn(Optional.of(Espacio.builder()
+        when(espacios.findByIdConTipoEspacio(510)).thenReturn(Optional.of(Espacio.builder()
                 .id(510).estado(EstadoEspacio.DISPONIBLE)
                 .tipoEspacio(TipoEspacio.builder().id(2).nombre("Salón").build())
                 .sede(Sede.builder().id(1).nombre("Palmira").build())
@@ -211,7 +211,7 @@ class SolicitudSalaSistemasServiceTest {
                 .correoInstitucional(SOLICITANTE)
                 .rol(Rol.builder().nombre("DOCENTE").build())
                 .build()));
-        when(espacios.findById(510)).thenReturn(Optional.of(Espacio.builder()
+        when(espacios.findByIdConTipoEspacio(510)).thenReturn(Optional.of(Espacio.builder()
                 .id(510).estado(EstadoEspacio.DISPONIBLE)
                 .tipoEspacio(TipoEspacio.builder().id(1).nombre("Sala de sistemas").build())
                 .sede(Sede.builder().id(1).nombre("Palmira").build())

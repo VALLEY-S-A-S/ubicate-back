@@ -2,6 +2,7 @@ package com.valley.ubicate.repository;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 import com.valley.ubicate.model.Espacio;
 import jakarta.persistence.LockModeType;
@@ -13,6 +14,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
+
+    @Query("SELECT e FROM Espacio e JOIN FETCH e.tipoEspacio WHERE e.id = :id")
+    Optional<Espacio> findByIdConTipoEspacio(@Param("id") Integer id);
 
     //@HU-25 - bloqueo pesimista de los salones implicados en una escritura.
     //Los ids llegan ya ordenados de forma estable para que todas las
