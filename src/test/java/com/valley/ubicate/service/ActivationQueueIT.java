@@ -25,6 +25,7 @@ import org.springframework.transaction.support.*;
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
 @Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class ActivationQueueIT {
     @TestConfiguration static class Config {
         @Bean @Primary TestClock testClock() { return new TestClock(); }

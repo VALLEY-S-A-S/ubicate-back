@@ -23,6 +23,7 @@ import org.springframework.test.annotation.DirtiesContext;
 })
 @Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class BootstrapIT {
     @Autowired BootstrapService bootstrap;
     @Autowired AuthService auth;

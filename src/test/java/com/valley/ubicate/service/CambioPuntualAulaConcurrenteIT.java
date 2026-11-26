@@ -45,6 +45,7 @@ import com.valley.ubicate.repository.CambioPuntualAulaRepository;
         "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"
 })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class CambioPuntualAulaConcurrenteIT {
 
     // Reloj fijo: martes 2026-12-01 07:00 en America/Bogota, una hora antes

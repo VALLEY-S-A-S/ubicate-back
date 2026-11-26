@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -26,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.env.Environment;
 
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.SolicitudSalaSistemasRequest;
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximaClase;
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximasResponse;
 import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.CambioPuntualAulaException;
 import com.valley.ubicate.exception.CodigoErrorAula;
@@ -57,12 +60,15 @@ class SolicitudSalaSistemasServiceTest {
     private EspacioRepository espacios;
 
     @Mock
+    private CambioPuntualAulaService cambios;
+
+    @Mock
     private Environment environment;
 
     private SolicitudSalaSistemasService servicio(String destinatario, String... perfiles) {
         lenient().when(environment.getActiveProfiles()).thenReturn(perfiles);
         return new SolicitudSalaSistemasService(
-                transporte, usuarios, espacios, environment,
+                transporte, usuarios, espacios, cambios, environment,
                 Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZONA), destinatario);
     }
 
@@ -156,6 +162,48 @@ class SolicitudSalaSistemasServiceTest {
                         e -> assertThat(e.getCodigo()).isEqualTo(CodigoErrorAula.SOLICITUD_INVALIDA));
     }
 
+    @Test
+    void enviar_cambioClaseDeOtraFranja_lanza403() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+        lenient().when(cambios.proximas(SOLICITANTE)).thenReturn(new ProximasResponse(java.util.List.of()));
+        var solicitudAjena = new SolicitudSalaSistemasRequest("CAMBIO_CLASE", 999, 510,
+                LocalDate.of(2026, 12, 1), LocalTime.of(8, 0), LocalTime.of(10, 0), "x");
+
+        assertThatThrownBy(() -> service.enviar(solicitudAjena, SOLICITANTE))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        error -> assertThat(error.getCodigo())
+                                .isEqualTo(CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE));
+        verify(transporte, never()).enviar(any());
+    }
+
+    @Test
+    void enviar_cambioClaseConFechaUHorarioManipulados_lanza400() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+        var solicitudManipulada = new SolicitudSalaSistemasRequest("CAMBIO_CLASE", 55, 510,
+                LocalDate.of(2026, 12, 8), LocalTime.of(8, 0), LocalTime.of(10, 0), "x");
+
+        assertThatThrownBy(() -> service.enviar(solicitudManipulada, SOLICITANTE))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        error -> assertThat(error.getCodigo())
+                                .isEqualTo(CodigoErrorAula.SOLICITUD_INVALIDA));
+        verify(transporte, never()).enviar(any());
+    }
+
+    @Test
+    void enviar_reservaNoRequiereContextoDeFranja() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+        var reserva = new SolicitudSalaSistemasRequest("RESERVA", null, 510,
+                LocalDate.of(2026, 12, 1), LocalTime.of(8, 0), LocalTime.of(10, 0), "x");
+
+        service.enviar(reserva, SOLICITANTE);
+
+        verify(cambios, never()).proximas(any());
+        verify(transporte).enviar(any());
+    }
+
     private void stubSolicitanteYEspacio() {
         when(usuarios.findByCorreoInstitucional(any())).thenReturn(Optional.of(Usuario.builder()
                 .id(7)
@@ -168,6 +216,11 @@ class SolicitudSalaSistemasServiceTest {
                 .tipoEspacio(TipoEspacio.builder().id(1).nombre("Sala de sistemas").build())
                 .sede(Sede.builder().id(1).nombre("Palmira").build())
                 .build()));
+        lenient().when(cambios.proximas(SOLICITANTE)).thenReturn(new ProximasResponse(java.util.List.of(
+                new ProximaClase(55, 99, "GRP-01", "Matemáticas", "MAT-01",
+                        LocalDate.of(2026, 12, 1), 2,
+                        LocalTime.of(8, 0), LocalTime.of(10, 0), 500,
+                        "Aula 101", 510, "Sala de sistemas", false))));
     }
 
     private SolicitudSalaSistemasRequest solicitud(String descripcion) {

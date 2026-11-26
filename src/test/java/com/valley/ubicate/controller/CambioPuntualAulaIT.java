@@ -39,6 +39,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class CambioPuntualAulaIT {
 
     static final String ADMIN = "admin@correounivalle.edu.co";
@@ -187,6 +188,31 @@ class CambioPuntualAulaIT {
                                     "descripcionEvento", "Prueba de bloqueo"))))
                     .andExpect(status().isConflict());
         }
+    }
+
+    @Test
+    void reservaDirectaDeSalaSistemasExigeElFormularioYNoPersiste() throws Exception {
+        int tipoSistemas = id("select id from tipo_espacio where nombre='Sala de sistemas'");
+        int salaSistemas = insertarEspacio(
+                id("select id from sede where nombre='Palmira'"), tipoSistemas,
+                "IT-SIS", "Sala de sistemas IT");
+
+        mvc.perform(post("/api/reservas")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(Map.of(
+                                "espacioId", salaSistemas,
+                                "fecha", "2026-12-01",
+                                "horaInicio", "08:00",
+                                "horaFin", "09:00",
+                                "descripcionEvento", "Solicitud de prueba"))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("REQUIERE_FORMULARIO_SALA_SISTEMAS"))
+                .andExpect(jsonPath("$.mensaje").value("Las salas de sistemas no se reservan directamente"));
+
+        assertThat(jdbc.queryForObject(
+                "select count(*) from reserva where espacio_id=?", Integer.class, salaSistemas))
+                .isZero();
     }
 
     private String login() throws Exception {

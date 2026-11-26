@@ -37,6 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @Import(TestDatabaseResetConfig.class)
 @AutoConfigureMockMvc
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class AutorizacionIT {
     static final String ADMIN="admin@correounivalle.edu.co";
     static final String PASSWORD="NuevaPassword1";

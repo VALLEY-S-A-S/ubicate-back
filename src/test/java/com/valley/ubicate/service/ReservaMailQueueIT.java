@@ -32,6 +32,7 @@ import com.valley.ubicate.config.TestDatabaseResetConfig;
         "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
 @Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class ReservaMailQueueIT {
 
     @Autowired

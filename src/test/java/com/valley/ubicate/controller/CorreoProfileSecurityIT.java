@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.valley.ubicate.service.InMemoryCorreoTransport;
+import com.valley.ubicate.service.MailtrapApiCorreoTransport;
 import com.valley.ubicate.service.SmtpCorreoTransport;
 
 /**
@@ -43,6 +44,7 @@ import com.valley.ubicate.service.SmtpCorreoTransport;
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class CorreoProfileSecurityIT {
 
     static final String ADMIN = "admin@correounivalle.edu.co";
@@ -89,6 +91,7 @@ class CorreoProfileSecurityIT {
     @Test
     void perfilTestNoCreaSmtpCorreoTransport() {
         assertThat(contexto.getBeansOfType(SmtpCorreoTransport.class)).isEmpty();
+        assertThat(contexto.getBeansOfType(MailtrapApiCorreoTransport.class)).isEmpty();
         assertThat(contexto.getBean(InMemoryCorreoTransport.class)).isNotNull();
     }
 

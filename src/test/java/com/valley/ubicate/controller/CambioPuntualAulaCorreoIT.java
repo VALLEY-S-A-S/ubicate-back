@@ -38,6 +38,7 @@ import com.valley.ubicate.service.InMemoryCorreoTransport;
 })
 @AutoConfigureMockMvc
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class CambioPuntualAulaCorreoIT {
 
     static final String ADMIN = "admin@correounivalle.edu.co";

@@ -27,6 +27,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
 import com.valley.ubicate.enums.EstadoEspacio;
+import com.valley.ubicate.exception.CambioPuntualAulaException;
+import com.valley.ubicate.exception.CodigoErrorAula;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.ReservaConflictoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
@@ -196,6 +198,25 @@ class ReservaServiceTest {
                 .crear(request(LocalDate.now().plusDays(2), "07:00", "08:00"), CORREO))
                 .isInstanceOf(SolicitudReservaInvalidaException.class)
                 .hasMessageContaining("no se encuentra disponible");
+    }
+
+    @Test
+    void crear_salaSistemasDevuelveCodigoFormularioAntesDeValidarEstado() {
+        Usuario usuario = usuario(1);
+        Espacio sistemas = espacio(10, "DESHABILITADO");
+        sistemas.setTipoEspacio(TipoEspacio.builder().id(2).nombre("Sala de sistemas").build());
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(espacioRepository.findById(10)).thenReturn(Optional.of(sistemas));
+
+        assertThatThrownBy(() -> reservaService.crear(
+                request(LocalDate.now().plusDays(2), "08:00", "09:00"), CORREO))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        error -> assertThat(error.getCodigo())
+                                .isEqualTo(CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS));
+
+        verify(espacioRepository, never()).bloquearPorIds(any());
+        verify(disponibilidad, never()).ocupados(any(), any(), any(), any());
+        verify(reservaRepository, never()).saveAndFlush(any(Reserva.class));
     }
 
     @Test

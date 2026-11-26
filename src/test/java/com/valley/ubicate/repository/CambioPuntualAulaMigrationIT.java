@@ -30,6 +30,7 @@ import org.springframework.test.annotation.DirtiesContext;
         "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"
 })
 @DirtiesContext(classMode = DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class CambioPuntualAulaMigrationIT {
 
     @Autowired
