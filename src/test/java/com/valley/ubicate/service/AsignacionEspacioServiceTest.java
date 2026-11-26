@@ -60,6 +60,9 @@ class AsignacionEspacioServiceTest {
     @Mock
     private PeriodoAcademicoService periodoAcademicoService;
 
+    @Mock
+    private DisponibilidadEspacioService disponibilidad;
+
     @InjectMocks
     private AsignacionEspacioService asignacionEspacioService;
 
@@ -69,9 +72,6 @@ class AsignacionEspacioServiceTest {
         when(franjaAcademicaRepository.findById(10)).thenReturn(Optional.of(franja(10)));
         when(espacioRepository.findById(20)).thenReturn(Optional.of(espacio()));
         when(asignacionEspacioRepository.existsByFranjaId(10)).thenReturn(false);
-        when(asignacionEspacioRepository.findEspaciosOcupadosPorAsignacion(
-                List.of(20), LocalDate.now(), 4, LocalTime.of(8, 0), LocalTime.of(10, 0)))
-                .thenReturn(List.of());
 
         GuardarAsignacionesResponse response = asignacionEspacioService.guardar(
                 request(List.of(cambio(10, 20)), List.of()), CORREO_ADMIN);
@@ -122,8 +122,7 @@ class AsignacionEspacioServiceTest {
         when(franjaAcademicaRepository.findById(10)).thenReturn(Optional.of(franja(10)));
         when(espacioRepository.findById(20)).thenReturn(Optional.of(espacio()));
         when(asignacionEspacioRepository.existsByFranjaId(10)).thenReturn(false);
-        when(asignacionEspacioRepository.findEspaciosOcupadosPorAsignacion(
-                anyList(), any(), eq(4), any(), any())).thenReturn(List.of(20));
+        when(disponibilidad.ocupados(any(), any(), any(), any())).thenReturn(java.util.Set.of(20));
 
         assertThatThrownBy(() -> asignacionEspacioService.guardar(
                 request(List.of(cambio(10, 20)), List.of()), CORREO_ADMIN))

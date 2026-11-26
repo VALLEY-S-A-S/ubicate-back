@@ -50,6 +50,13 @@ public final class CorreoUbicatePlantilla {
         return new CorreoMensaje(destinatario, asunto, texto, html, true, LOGO_RECURSO, LOGO_CONTENT_ID);
     }
 
+    //@HU-25 - mismo correo con copia para el solicitante.
+    public static CorreoMensaje mensajeConCopia(String destinatario, String copia, String asunto,
+            String texto, String html) {
+        return new CorreoMensaje(destinatario, copia, asunto, texto, html, true,
+                LOGO_RECURSO, LOGO_CONTENT_ID);
+    }
+
     public static String enlaceAlternativo(String enlace) {
         String enlaceSeguro = esc(enlace);
         return """

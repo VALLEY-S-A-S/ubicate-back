@@ -1,0 +1,5 @@
+# Perfil activo para todas las pruebas del proyecto. Se declara aqui y no en
+# un properties para no sombrear el application.properties principal.
+spring:
+  profiles:
+    active: test

@@ -31,11 +31,16 @@ public class HorarioSeguimientoController {
     //devuelve las sesiones del dia (por defecto hoy en Bogota) del usuario
     //autenticado con su estado temporal y la lista de grupos que sigue;
     //el identificador sale del token, no del query
+    //@HU-25 - fecha permite consultar la ocurrencia concreta y ver el salón
+    //efectivo de un cambio puntual; diaSeamana sigue funcionando igual.
     @GetMapping("/mios")
     public ResponseEntity<HorarioMiosResponse> consultarMios(
             @RequestParam(required = false) Integer diaSemana,
+            @RequestParam(required = false)
+            @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+            java.time.LocalDate fecha,
             Authentication authentication) {
-        return ResponseEntity.ok(servicio.consultarMios(authentication.getName(), diaSemana));
+        return ResponseEntity.ok(servicio.consultarMios(authentication.getName(), diaSemana, fecha));
     }
 
     //@esteban moreno

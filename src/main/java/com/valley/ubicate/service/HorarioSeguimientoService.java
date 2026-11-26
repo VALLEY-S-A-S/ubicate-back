@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -26,6 +27,7 @@ import com.valley.ubicate.dto.HorarioSeguimientoDtos.SesionMia;
 import com.valley.ubicate.enums.EstadoSesionHorario;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.model.AsignacionEspacio;
+import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.FranjaAcademica;
 import com.valley.ubicate.model.Grupo;
 import com.valley.ubicate.model.Matricula;
@@ -57,6 +59,7 @@ public class HorarioSeguimientoService {
     private final AsignacionEspacioRepository asignaciones;
     private final PeriodoAcademicoService periodos;
     private final UsuarioRepository usuarios;
+    private final DisponibilidadEspacioService disponibilidad;
     private final Clock clock;
 
     //@esteban moreno
@@ -66,13 +69,15 @@ public class HorarioSeguimientoService {
     public HorarioSeguimientoService(MatriculaRepository matriculas,
             GrupoRepository grupos, FranjaAcademicaRepository franjas,
             AsignacionEspacioRepository asignaciones, PeriodoAcademicoService periodos,
-            UsuarioRepository usuarios, Clock clock) {
+            UsuarioRepository usuarios, DisponibilidadEspacioService disponibilidad,
+            Clock clock) {
         this.matriculas = matriculas;
         this.grupos = grupos;
         this.franjas = franjas;
         this.asignaciones = asignaciones;
         this.periodos = periodos;
         this.usuarios = usuarios;
+        this.disponibilidad = disponibilidad;
         this.clock = clock;
     }
 
@@ -139,8 +144,15 @@ public class HorarioSeguimientoService {
     //usuario autenticado: el estudiante ve las franjas de los grupos que
     //sigue y el docente las de sus propios grupos, ambos con el estado
     //temporal de cada sesion; si no hay periodo la respuesta sale vacia
-    @Transactional(readOnly = true)
     public HorarioMiosResponse consultarMios(String correoUsuario, Integer diaSemana) {
+        return consultarMios(correoUsuario, diaSemana, null);
+    }
+
+    //@HU-25 - variante con fecha concreta: el servidor resuelve la fecha sobre
+    //la que se aplican los cambios puntuales vigentes. Sin fecha, un dia
+    //explicito se resuelve como su proxima ocurrencia y sin nada se usa hoy.
+    @Transactional(readOnly = true)
+    public HorarioMiosResponse consultarMios(String correoUsuario, Integer diaSemana, LocalDate fecha) {
         Usuario usuario = buscarUsuario(correoUsuario);
         String rol = rolDe(usuario);
         if (!RolesUsuario.HORARIOS_MIOS.contains(rol)) {
@@ -149,15 +161,19 @@ public class HorarioSeguimientoService {
         }
 
         LocalDateTime ahora = LocalDateTime.now(clock.withZone(ZONA));
-        int dia = diaSemana == null ? ahora.getDayOfWeek().getValue() : diaSemana;
-        if (dia < 1 || dia > 7) {
+        LocalDate hoy = ahora.toLocalDate();
+        if (diaSemana != null && (diaSemana < 1 || diaSemana > 7)) {
             throw new IllegalArgumentException("diaSemana debe estar entre 1 y 7");
         }
+        LocalDate fechaConsulta = fecha != null ? fecha
+                : (diaSemana == null ? hoy
+                        : DisponibilidadEspacioService.proximaFechaConDia(hoy, diaSemana));
+        int dia = fechaConsulta.getDayOfWeek().getValue();
 
-        Optional<PeriodoAcademico> periodo = periodos.vigente(ahora.toLocalDate());
+        Optional<PeriodoAcademico> periodo = periodos.vigente(fechaConsulta);
         if (periodo.isEmpty()) {
-            return new HorarioMiosResponse(dia, ahora.atZone(ZONA).toOffsetDateTime(),
-                    null, List.of(), List.of());
+            return new HorarioMiosResponse(dia, fechaConsulta,
+                    ahora.atZone(ZONA).toOffsetDateTime(), null, List.of(), List.of());
         }
         Integer periodoId = periodo.get().getId();
 
@@ -174,16 +190,16 @@ public class HorarioSeguimientoService {
             porFranja.putIfAbsent(asignacion.getFranja().getId(), asignacion);
         }
 
-        boolean esHoy = dia == ahora.getDayOfWeek().getValue();
+        boolean esHoy = fechaConsulta.equals(hoy);
         LocalTime horaAhora = ahora.toLocalTime();
         String nombrePeriodo = periodo.get().getNombre();
         List<SesionMia> contenido = new ArrayList<>();
         for (FranjaAcademica franja : franjasDelDia) {
             contenido.add(aSesion(franja, porFranja.get(franja.getId()),
-                    esHoy, horaAhora, nombrePeriodo));
+                    esHoy, horaAhora, nombrePeriodo, fechaConsulta));
         }
 
-        return new HorarioMiosResponse(dia, ahora.atZone(ZONA).toOffsetDateTime(),
+        return new HorarioMiosResponse(dia, fechaConsulta, ahora.atZone(ZONA).toOffsetDateTime(),
                 nombrePeriodo, grupoIdsSeguimiento, contenido);
     }
 
@@ -210,10 +226,15 @@ public class HorarioSeguimientoService {
     //monta una fila del horario personal con los datos academicos y de
     //ubicacion disponibles; la ubicacion queda nula si la franja no tiene
     //asignacion de espacio vigente
+    //@HU-25 - el salón mostrado es el efectivo de la fecha consultada y el
+    //habitual se conserva aparte para poder ofrecer volver atrás.
     private SesionMia aSesion(FranjaAcademica franja, AsignacionEspacio asignacion,
-            boolean esHoy, LocalTime horaAhora, String nombrePeriodo) {
+            boolean esHoy, LocalTime horaAhora, String nombrePeriodo, LocalDate fechaConsulta) {
         Grupo grupo = franja.getGrupo();
-        var espacio = asignacion == null ? null : asignacion.getEspacio();
+        var habitual = asignacion == null ? null : asignacion.getEspacio();
+        var efectivo = habitual == null ? null
+                : espacioEfectivo(franja, fechaConsulta, asignacion);
+        var espacio = efectivo;
         var piso = espacio == null ? null : espacio.getPiso();
 
         return new SesionMia(
@@ -234,7 +255,17 @@ public class HorarioSeguimientoService {
                 piso == null || piso.getBloque() == null ? null : piso.getBloque().getNombre(),
                 piso == null ? null : piso.getNumero(),
                 grupo.getModalidad(),
-                nombrePeriodo);
+                nombrePeriodo,
+                franja.getId(),
+                fechaConsulta,
+                habitual == null ? null : habitual.getCodigo(),
+                habitual != null && efectivo != null
+                        && !Objects.equals(efectivo.getId(), habitual.getId()));
+    }
+
+    private Espacio espacioEfectivo(FranjaAcademica franja, LocalDate fecha, AsignacionEspacio asignacion) {
+        Espacio efectivo = disponibilidad.espacioEfectivo(franja, fecha, asignacion);
+        return efectivo == null ? (asignacion == null ? null : asignacion.getEspacio()) : efectivo;
     }
 
     //@esteban moreno

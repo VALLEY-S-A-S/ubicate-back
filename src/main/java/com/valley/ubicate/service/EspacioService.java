@@ -1,8 +1,6 @@
 package com.valley.ubicate.service;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.Locale;
@@ -29,11 +27,9 @@ import com.valley.ubicate.model.Piso;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TipoEspacio;
 import com.valley.ubicate.model.Usuario;
-import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.BloqueRepository;
 import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.PisoRepository;
-import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.TipoEspacioRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
@@ -41,8 +37,7 @@ import com.valley.ubicate.repository.UsuarioRepository;
 public class EspacioService {
 
     private final EspacioRepository espacioRepository;
-    private final ReservaRepository reservaRepository;
-    private final AsignacionEspacioRepository asignacionEspacioRepository;
+    private final DisponibilidadEspacioService disponibilidad;
     private final SedeService sedeService;
     private final TipoEspacioRepository tipoEspacioRepository;
     private final BloqueRepository bloqueRepository;
@@ -50,16 +45,14 @@ public class EspacioService {
     private final UsuarioRepository usuarioRepository;
 
     public EspacioService(EspacioRepository espacioRepository,
-            ReservaRepository reservaRepository,
-            AsignacionEspacioRepository asignacionEspacioRepository,
+            DisponibilidadEspacioService disponibilidad,
             SedeService sedeService,
             TipoEspacioRepository tipoEspacioRepository,
             BloqueRepository bloqueRepository,
             PisoRepository pisoRepository,
             UsuarioRepository usuarioRepository) {
         this.espacioRepository = espacioRepository;
-        this.reservaRepository = reservaRepository;
-        this.asignacionEspacioRepository = asignacionEspacioRepository;
+        this.disponibilidad = disponibilidad;
         this.sedeService = sedeService;
         this.tipoEspacioRepository = tipoEspacioRepository;
         this.bloqueRepository = bloqueRepository;
@@ -244,24 +237,21 @@ public class EspacioService {
     }
 
     //@esteban moreno
-    //calcula que espacios de la pagina estan ocupados en el rango consultado,
-    //uniendo las reservas activas y el horario academico (asignaciones), y
-    //marca disponible=false en los que coinciden
+    //calcula que espacios de la pagina estan ocupados en el rango consultado.
+    //@HU-25 - delega en el validador compartido: clases, reservas y cambios
+    //puntuales vigentes (doble bloqueo) se resuelven en un solo lugar.
     private void marcarDisponibilidad(List<EspacioResponse> espacios,
             LocalDateTime inicio, LocalDateTime fin) {
         List<Integer> ids = espacios.stream().map(EspacioResponse::getId).toList();
         if (ids.isEmpty()) {
             return;
         }
-        Set<Integer> ocupados = new HashSet<>();
-        ocupados.addAll(reservaRepository.findEspaciosOcupadosPorReserva(ids, inicio, fin));
-
-        LocalDate fecha = inicio.toLocalDate();
-        int diaSemana = fecha.getDayOfWeek().getValue();
-        ocupados.addAll(asignacionEspacioRepository.findEspaciosOcupadosPorAsignacion(
-                ids, fecha, diaSemana, inicio.toLocalTime(), fin.toLocalTime()));
-
-        espacios.forEach(e -> e.setDisponible(!ocupados.contains(e.getId())));
+        Set<Integer> ocupados = disponibilidad.ocupados(
+                ids, inicio.toLocalDate(), inicio.toLocalTime(), fin.toLocalTime());
+        //@HU-25 - un salón deshabilitado nunca se anuncia como disponible, ni
+        //aunque no tenga cruces en el rango consultado.
+        espacios.forEach(e -> e.setDisponible(!ocupados.contains(e.getId())
+                && !EstadoEspacio.DESHABILITADO.name().equals(e.getEstado())));
     }
 
     //@esteban moreno

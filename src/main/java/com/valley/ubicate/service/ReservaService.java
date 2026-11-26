@@ -11,6 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
 import com.valley.ubicate.enums.EstadoEspacio;
+import com.valley.ubicate.exception.CambioPuntualAulaException;
+import com.valley.ubicate.exception.CodigoErrorAula;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.ReservaConflictoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
@@ -34,6 +36,7 @@ public class ReservaService {
     private final ReservaCorreoService reservaCorreoService;
     private final AseoNotificacionService aseoNotificacionService;
     private final ReservaMailQueueService reservaMailQueueService;
+    private final DisponibilidadEspacioService disponibilidad;
     private final EventoReservaRepository eventoReservaRepository;
 
     public ReservaService(ReservaRepository reservaRepository,
@@ -43,6 +46,7 @@ public class ReservaService {
             ReservaCorreoService reservaCorreoService,
             AseoNotificacionService aseoNotificacionService,
             ReservaMailQueueService reservaMailQueueService,
+            DisponibilidadEspacioService disponibilidad,
             EventoReservaRepository eventoReservaRepository) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
@@ -51,6 +55,7 @@ public class ReservaService {
         this.reservaCorreoService = reservaCorreoService;
         this.aseoNotificacionService = aseoNotificacionService;
         this.reservaMailQueueService = reservaMailQueueService;
+        this.disponibilidad = disponibilidad;
         this.eventoReservaRepository = eventoReservaRepository;
     }
 
@@ -67,6 +72,16 @@ public class ReservaService {
         Espacio espacio = espacioRepository.findById(request.getEspacioId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Espacio no encontrado"));
 
+        //@HU-25 - nunca se reserva directamente una Sala de sistemas. La
+        //respuesta estable abre el formulario externo antes de validar estado,
+        //bloqueos o persistir cualquier reserva.
+        if (espacio.getTipoEspacio() != null
+                && CambioPuntualAulaService.TIPO_SALA_SISTEMAS
+                        .equalsIgnoreCase(espacio.getTipoEspacio().getNombre())) {
+            throw new CambioPuntualAulaException(
+                    CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS);
+        }
+
         if (espacio.getEstado() != EstadoEspacio.DISPONIBLE) {
             throw new SolicitudReservaInvalidaException("espacioId",
                     "El espacio no se encuentra disponible para reservar");
@@ -75,7 +90,14 @@ public class ReservaService {
         LocalDateTime inicio = LocalDateTime.of(request.getFecha(), request.getHoraInicio());
         LocalDateTime fin = LocalDateTime.of(request.getFecha(), request.getHoraFin());
 
-        if (reservaRepository.existeCruceEspacio(espacio.getId(), inicio, fin)) {
+        //@HU-25 - candado pesimista del salón destino antes de validar y
+        //escribir: dos solicitudes simultáneas al mismo salón se serializan y
+        //la segunda ve el estado ya confirmado. La disponibilidad sale del
+        //validador compartido (clases, reservas y doble bloqueo de cambios).
+        espacioRepository.bloquearPorIds(List.of(espacio.getId()));
+
+        if (!disponibilidad.ocupados(List.of(espacio.getId()), request.getFecha(),
+                request.getHoraInicio(), request.getHoraFin()).isEmpty()) {
             throw new ReservaConflictoException("espacioId",
                     "El salón no está disponible en el horario seleccionado. " +
                             "Por favor selecciona otro salón u horario.");

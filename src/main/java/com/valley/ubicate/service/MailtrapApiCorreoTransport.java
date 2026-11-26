@@ -32,6 +32,10 @@ public class MailtrapApiCorreoTransport implements CorreoTransport {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("from", Map.of("email", from, "name", fromName));
         body.put("to", List.of(Map.of("email", mensaje.destinatario())));
+        //@HU-25 - copia al solicitante del formulario de Sala de sistemas
+        if (mensaje.copia() != null && !mensaje.copia().isBlank()) {
+            body.put("cc", List.of(Map.of("email", mensaje.copia())));
+        }
         body.put("subject", mensaje.asunto());
         body.put("text", mensaje.texto());
         body.put("html", mensaje.html());
