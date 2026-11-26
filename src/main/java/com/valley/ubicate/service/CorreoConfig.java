@@ -32,6 +32,22 @@ public class CorreoConfig {
             return new InMemoryCorreoTransport();
         }
 
+        boolean produccion = perfil(environment, PERFIL_PROD);
+        if (!produccion) {
+            //@HU-25 - los perfiles no productivos nunca usan la API transaccional:
+            //MAILTRAP es un token de envío real, no credencial del sandbox SMTP.
+            if (!esMailtrap(host)) {
+                throw new IllegalStateException("El perfil "
+                        + java.util.Arrays.toString(environment.getActiveProfiles())
+                        + " no es productivo: el correo debe salir por Mailtrap (" + HOST_MAILTRAP_SANDBOX
+                        + ") o por el transporte simulado, no por '" + host + "'.");
+            }
+            CorreoTransport transporte = new SmtpCorreoTransport(smtp, from, fromName, sendDelayMs);
+            log.info("Transporte de correo activo: {} (SMTP sandbox no productivo)",
+                    transporte.getClass().getSimpleName());
+            return transporte;
+        }
+
         if (mailtrapToken != null && !mailtrapToken.isBlank()) {
             CorreoTransport porApi = new MailtrapApiCorreoTransport(mailtrapToken.trim(), mailtrapUrl,
                     from, fromName, RestClient.builder().build());
@@ -39,14 +55,9 @@ public class CorreoConfig {
             return porApi;
         }
 
-        //@HU-25 - fuera de producción todo correo debe salir por Mailtrap o
-        //por el transporte simulado, aunque la variable MAIL_HOST apunte a otro
-        //servidor SMTP.
-        if (!perfil(environment, PERFIL_PROD) && !esMailtrap(host)) {
-            throw new IllegalStateException("El perfil "
-                    + java.util.Arrays.toString(environment.getActiveProfiles())
-                    + " no es productivo: el correo debe salir por Mailtrap (" + HOST_MAILTRAP_SANDBOX
-                    + ") o por el transporte simulado, no por '" + host + "'.");
+        if (host == null || host.isBlank() || esMailtrap(host)) {
+            throw new IllegalStateException("El perfil prod requiere MAILTRAP para la API transaccional "
+                    + "o un MAIL_HOST SMTP de producción distinto del sandbox.");
         }
 
         CorreoTransport transporte = new SmtpCorreoTransport(smtp, from, fromName, sendDelayMs);
@@ -64,6 +75,6 @@ public class CorreoConfig {
     }
 
     private static boolean esMailtrap(String host) {
-        return host != null && host.toLowerCase(java.util.Locale.ROOT).endsWith("mailtrap.io");
+        return host != null && HOST_MAILTRAP_SANDBOX.equalsIgnoreCase(host.trim());
     }
 }

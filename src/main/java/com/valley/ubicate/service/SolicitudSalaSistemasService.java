@@ -9,6 +9,7 @@ import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.InitializingBean;
@@ -50,6 +51,7 @@ public class SolicitudSalaSistemasService implements InitializingBean {
     private final CorreoTransport transporte;
     private final UsuarioRepository usuarios;
     private final EspacioRepository espacios;
+    private final CambioPuntualAulaService cambios;
     private final Environment environment;
     private final Clock clock;
     private final String destinatario;
@@ -58,12 +60,14 @@ public class SolicitudSalaSistemasService implements InitializingBean {
     public SolicitudSalaSistemasService(CorreoTransport transporte,
             UsuarioRepository usuarios,
             EspacioRepository espacios,
+            CambioPuntualAulaService cambios,
             Environment environment,
             Clock clock,
             @Value("${app.sala-sistemas.destinatario:}") String destinatario) {
         this.transporte = transporte;
         this.usuarios = usuarios;
         this.espacios = espacios;
+        this.cambios = cambios;
         this.environment = environment;
         this.clock = clock;
         this.destinatario = destinatario;
@@ -95,6 +99,9 @@ public class SolicitudSalaSistemasService implements InitializingBean {
         if (espacio.getTipoEspacio() == null
                 || !TIPO_SALA_SISTEMAS.equalsIgnoreCase(espacio.getTipoEspacio().getNombre())) {
             throw new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA);
+        }
+        if ("CAMBIO_CLASE".equalsIgnoreCase(request.tipoSolicitud().trim())) {
+            validarContextoCambio(request, correoSolicitante);
         }
         registrarEnvio(solicitante.getId());
 
@@ -154,6 +161,23 @@ public class SolicitudSalaSistemasService implements InitializingBean {
             throw new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA);
         }
         if ("CAMBIO_CLASE".equals(tipo) && request.franjaId() == null) {
+            throw new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA);
+        }
+    }
+
+    //@HU-25 - CAMBIO_CLASE solo puede solicitarse para la próxima ocurrencia
+    //de una franja propia; fecha y horas se contrastan con el backend, nunca
+    //con valores libres enviados por el cliente.
+    private void validarContextoCambio(SolicitudSalaSistemasRequest request, String correoSolicitante) {
+        var proxima = cambios.proximas(correoSolicitante).contenido().stream()
+                .filter(clase -> Objects.equals(clase.franjaId(), request.franjaId()))
+                .findFirst()
+                .orElseThrow(() -> new CambioPuntualAulaException(
+                        CodigoErrorAula.CLASE_NO_PERTENECE_AL_DOCENTE));
+
+        if (!Objects.equals(proxima.fechaClase(), request.fecha())
+                || !Objects.equals(proxima.horaInicio(), request.horaInicio())
+                || !Objects.equals(proxima.horaFin(), request.horaFin())) {
             throw new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA);
         }
     }

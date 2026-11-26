@@ -9,6 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
 import com.valley.ubicate.enums.EstadoEspacio;
+import com.valley.ubicate.exception.CambioPuntualAulaException;
+import com.valley.ubicate.exception.CodigoErrorAula;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.ReservaConflictoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
@@ -62,6 +64,16 @@ public class ReservaService {
 
         Espacio espacio = espacioRepository.findById(request.getEspacioId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Espacio no encontrado"));
+
+        //@HU-25 - nunca se reserva directamente una Sala de sistemas. La
+        //respuesta estable abre el formulario externo antes de validar estado,
+        //bloqueos o persistir cualquier reserva.
+        if (espacio.getTipoEspacio() != null
+                && CambioPuntualAulaService.TIPO_SALA_SISTEMAS
+                        .equalsIgnoreCase(espacio.getTipoEspacio().getNombre())) {
+            throw new CambioPuntualAulaException(
+                    CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS);
+        }
 
         if (espacio.getEstado() != EstadoEspacio.DISPONIBLE) {
             throw new SolicitudReservaInvalidaException("espacioId",
