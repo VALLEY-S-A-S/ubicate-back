@@ -40,6 +40,7 @@ import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TipoEspacio;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.EspacioRepository;
+import com.valley.ubicate.repository.EventoReservaRepository;
 import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
@@ -72,6 +73,9 @@ class ReservaServiceTest {
 
     @Mock
     private DisponibilidadEspacioService disponibilidad;
+
+    @Mock
+    private EventoReservaRepository eventoReservaRepository;
 
     @InjectMocks
     private ReservaService reservaService;

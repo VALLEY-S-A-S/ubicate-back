@@ -1,7 +1,9 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,9 +17,11 @@ import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.ReservaConflictoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 import com.valley.ubicate.model.Espacio;
+import com.valley.ubicate.model.EventoReserva;
 import com.valley.ubicate.model.Reserva;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.EspacioRepository;
+import com.valley.ubicate.repository.EventoReservaRepository;
 import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
@@ -33,6 +37,7 @@ public class ReservaService {
     private final AseoNotificacionService aseoNotificacionService;
     private final ReservaMailQueueService reservaMailQueueService;
     private final DisponibilidadEspacioService disponibilidad;
+    private final EventoReservaRepository eventoReservaRepository;
 
     public ReservaService(ReservaRepository reservaRepository,
             EspacioRepository espacioRepository,
@@ -41,7 +46,8 @@ public class ReservaService {
             ReservaCorreoService reservaCorreoService,
             AseoNotificacionService aseoNotificacionService,
             ReservaMailQueueService reservaMailQueueService,
-            DisponibilidadEspacioService disponibilidad) {
+            DisponibilidadEspacioService disponibilidad,
+            EventoReservaRepository eventoReservaRepository) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
@@ -50,6 +56,7 @@ public class ReservaService {
         this.aseoNotificacionService = aseoNotificacionService;
         this.reservaMailQueueService = reservaMailQueueService;
         this.disponibilidad = disponibilidad;
+        this.eventoReservaRepository = eventoReservaRepository;
     }
 
     @Transactional
@@ -114,6 +121,7 @@ public class ReservaService {
         Reserva creada = reservaRepository.saveAndFlush(reserva);
         aseoNotificacionService.registrarOcupacionReserva(creada);
         reservaCorreoService.programarConfirmacion(creada);
+        registrarEvento(creada, solicitante, "CREADA", null);
         return toDto(creada);
     }
 
@@ -162,6 +170,7 @@ public class ReservaService {
         Reserva cancelada = reservaRepository.saveAndFlush(reserva);
         aseoNotificacionService.cancelarOcupacionReserva(cancelada.getId());
         reservaMailQueueService.cancelarPendientesPorReserva(cancelada.getId());
+        registrarEvento(cancelada, solicitante, "CANCELADA", Map.<String, Object>of("estado", "CONFIRMADA"));
         return toDto(cancelada);
     }
 
@@ -203,6 +212,7 @@ public class ReservaService {
         Reserva liberada = reservaRepository.saveAndFlush(reserva);
         aseoNotificacionService.notificarLiberacion(liberada);
         reservaMailQueueService.cancelarPendientesPorReserva(liberada.getId());
+        registrarEvento(liberada, solicitante, "LIBERADA", Map.<String, Object>of("estado", "CONFIRMADA"));
         return toDto(liberada);
     }
 
@@ -243,5 +253,44 @@ public class ReservaService {
         }
 
         return builder.build();
+    }
+
+    // HU-09: registra un evento de trazabilidad de la reserva (actor = quien ejecuta la accion).
+    private void registrarEvento(Reserva reserva, Usuario actor, String tipo, Map<String, Object> anteriores) {
+        eventoReservaRepository.save(EventoReserva.builder()
+                .reserva(reserva)
+                .actor(actor)
+                .tipoEvento(tipo)
+                .fechaEvento(LocalDateTime.now())
+                .datosAnteriores(anteriores)
+                .datosNuevos(snapshot(reserva))
+                .build());
+    }
+
+    private Map<String, Object> snapshot(Reserva reserva) {
+        Espacio espacio = reserva.getEspacio();
+        Usuario solicitante = reserva.getSolicitante();
+        Map<String, Object> datos = new LinkedHashMap<>();
+        datos.put("reservaId", reserva.getId());
+        datos.put("estado", reserva.getEstado());
+        datos.put("inicio", reserva.getInicio() != null ? reserva.getInicio().toString() : null);
+        datos.put("fin", reserva.getFin() != null ? reserva.getFin().toString() : null);
+        datos.put("descripcion", reserva.getDescripcionEvento());
+        if (solicitante != null) {
+            datos.put("solicitanteNombre", solicitante.getNombre());
+            datos.put("solicitanteCodigo", solicitante.getCodigoInstitucional() != null
+                    ? solicitante.getCodigoInstitucional() : solicitante.getCedulaOCodigo());
+        }
+        if (espacio != null) {
+            datos.put("espacioCodigo", espacio.getCodigo());
+            datos.put("espacioNombre", espacio.getNombre());
+            datos.put("tipoEspacio", espacio.getTipoEspacio() != null ? espacio.getTipoEspacio().getNombre() : null);
+            if (espacio.getPiso() != null) {
+                datos.put("piso", espacio.getPiso().getNumero());
+                datos.put("torre", espacio.getPiso().getBloque() != null
+                        ? espacio.getPiso().getBloque().getNombre() : null);
+            }
+        }
+        return datos;
     }
 }
