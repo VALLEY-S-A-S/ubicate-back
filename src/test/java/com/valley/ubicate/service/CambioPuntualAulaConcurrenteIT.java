@@ -129,10 +129,12 @@ class CambioPuntualAulaConcurrenteIT {
         assertThat(List.of(resultadoA, resultadoL))
                 .containsExactlyInAnyOrder("ok", CodigoErrorAula.SALON_NO_DISPONIBLE.name());
         assertThat(cambiosRepo.count()).isEqualTo(1);
-        // el ganador bloquea su habitual y el destino; los salones ajenos siguen libres
+        // El ganador puede ser Ana o Luis; el doble bloqueo cubre su habitual
+        // y el destino compartido. Los salones ajenos siguen libres.
+        int habitualGanador = "ok".equals(resultadoA) ? salonHabitualA : salonHabitualB;
         assertThat(disponibilidad.ocupados(
-                List.of(salonHabitualA, salonDestino), FECHA, INICIO, FIN))
-                .containsExactlyInAnyOrder(salonHabitualA, salonDestino);
+                List.of(habitualGanador, salonDestino), FECHA, INICIO, FIN))
+                .containsExactlyInAnyOrder(habitualGanador, salonDestino);
         assertThat(disponibilidad.ocupados(List.of(salonLibre), FECHA, INICIO, FIN)).isEmpty();
     }
 
