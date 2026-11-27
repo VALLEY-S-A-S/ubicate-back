@@ -51,4 +51,68 @@ class AccountServiceTest {
     @Test void tokenMalformado(){var r=request();r.setToken("invalido");assertThatThrownBy(()->service.activate(r)).isInstanceOf(BootstrapException.class);verify(users,never()).save(any());}
     @Test void cooldownNoConsumeNiEncola(){when(users.findIdPorCorreo(any())).thenReturn(Optional.of(1));when(mails.findByDestinatarioIdAndTipoIn(eq(1),any())).thenReturn(List.of(EnvioCorreo.builder().creadoEn(LocalDateTime.now(clock).minusSeconds(29)).estado("ENVIADO").build()));assertThat(service.prepareResend(" a@correounivalle.edu.co ")).isNull();verify(mails,never()).saveAndFlush(any());assertThat(token.getUsadoEn()).isNull();}
     @Test void logoutAjenoNoConsultaNiModifica(){assertThatThrownBy(()->service.logout("a@correounivalle.edu.co","b@correounivalle.edu.co")).isInstanceOf(BootstrapException.class);verify(users,never()).save(any());}
+
+    @Test void cambioDeContraseniaActualizaHashEInvalidaTokens() {
+        var encoder = new BCryptPasswordEncoder();
+        var usuario = Usuario.builder().id(2).nombre("Ana")
+                .correoInstitucional("ana@correounivalle.edu.co")
+                .contraseniaHash(encoder.encode("Actual1"))
+                .tokenVersion(3).build();
+        when(users.findIdPorCorreo("ana@correounivalle.edu.co")).thenReturn(Optional.of(2));
+        when(users.findParaActualizar(2)).thenReturn(Optional.of(usuario));
+
+        var cambio = service.changePassword("ana@correounivalle.edu.co", "Actual1", "NuevaPassword1");
+
+        assertThat(cambio.correo()).isEqualTo("ana@correounivalle.edu.co");
+        assertThat(encoder.matches("NuevaPassword1", usuario.getContraseniaHash())).isTrue();
+        assertThat(usuario.getTokenVersion()).isEqualTo(4);
+        verify(users).save(usuario);
+    }
+
+    @Test void cambioDeContraseniaConActualIncorrectaNoGuarda() {
+        var encoder = new BCryptPasswordEncoder();
+        var usuario = Usuario.builder().id(2).nombre("Ana")
+                .correoInstitucional("ana@correounivalle.edu.co")
+                .contraseniaHash(encoder.encode("Actual1"))
+                .tokenVersion(3).build();
+        when(users.findIdPorCorreo("ana@correounivalle.edu.co")).thenReturn(Optional.of(2));
+        when(users.findParaActualizar(2)).thenReturn(Optional.of(usuario));
+
+        assertThatThrownBy(() -> service.changePassword(
+                "ana@correounivalle.edu.co", "Incorrecta1", "NuevaPassword1"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("actual no es correcta");
+        verify(users, never()).save(any());
+    }
+
+    @Test void cambioDeContraseniaRechazaLaMismaContrasenia() {
+        var encoder = new BCryptPasswordEncoder();
+        var usuario = Usuario.builder().id(2).nombre("Ana")
+                .correoInstitucional("ana@correounivalle.edu.co")
+                .contraseniaHash(encoder.encode("Actual12"))
+                .tokenVersion(3).build();
+        when(users.findIdPorCorreo("ana@correounivalle.edu.co")).thenReturn(Optional.of(2));
+        when(users.findParaActualizar(2)).thenReturn(Optional.of(usuario));
+
+        assertThatThrownBy(() -> service.changePassword(
+                "ana@correounivalle.edu.co", "Actual12", "Actual12"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("diferente");
+        verify(users, never()).save(any());
+    }
+
+    @Test void cambioDeContraseniaDebilNoGuarda() {
+        var encoder = new BCryptPasswordEncoder();
+        var usuario = Usuario.builder().id(2).nombre("Ana")
+                .correoInstitucional("ana@correounivalle.edu.co")
+                .contraseniaHash(encoder.encode("Actual1"))
+                .tokenVersion(3).build();
+        when(users.findIdPorCorreo("ana@correounivalle.edu.co")).thenReturn(Optional.of(2));
+        when(users.findParaActualizar(2)).thenReturn(Optional.of(usuario));
+
+        assertThatThrownBy(() -> service.changePassword(
+                "ana@correounivalle.edu.co", "Actual1", "debil"))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(users, never()).save(any());
+    }
 }

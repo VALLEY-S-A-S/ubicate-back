@@ -30,5 +30,6 @@ public class AuthResponse {
     private String apellidos;
     private String cedulaOCodigo;
     private String cargo;
+    private String documentoIdentidad;
 
 }

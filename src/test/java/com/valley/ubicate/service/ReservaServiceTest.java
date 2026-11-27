@@ -77,6 +77,9 @@ class ReservaServiceTest {
     @Mock
     private EventoReservaRepository eventoReservaRepository;
 
+    @Mock
+    private NotificacionReservaService notificacionReservaService;
+
     @InjectMocks
     private ReservaService reservaService;
 

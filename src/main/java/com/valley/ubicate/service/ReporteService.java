@@ -1,6 +1,7 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.data.domain.Page;
@@ -11,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.valley.ubicate.dto.EvidenciaReporteResponse;
 import com.valley.ubicate.dto.PageResponse;
 import com.valley.ubicate.dto.ReporteRequest;
 import com.valley.ubicate.dto.ReporteResponse;
@@ -76,8 +78,8 @@ public class ReporteService {
     }
 
     @Transactional
-    // Crea el reporte para el usuario autenticado y guarda la evidencia opcional.
-    public ReporteResponse crear(ReporteRequest request, MultipartFile evidencia, String correoUsuario) {
+    // Crea el reporte para el usuario autenticado y guarda las evidencias opcionales.
+    public ReporteResponse crear(ReporteRequest request, List<MultipartFile> evidencias, String correoUsuario) {
         Usuario usuario = buscarUsuario(correoUsuario);
         Integer sedeId = sedeDe(usuario);
 
@@ -105,6 +107,19 @@ public class ReporteService {
             throw new IllegalArgumentException("La descripcion es obligatoria.");
         }
 
+        List<MultipartFile> archivos = evidencias == null
+                ? List.of()
+                : evidencias.stream()
+                        .filter(archivo -> archivo != null && !archivo.isEmpty())
+                        .toList();
+        if (archivos.size() > ReporteEvidenciaStorage.MAX_EVIDENCIAS) {
+            throw new IllegalArgumentException("Puedes adjuntar máximo 3 imágenes.");
+        }
+        long totalBytes = archivos.stream().mapToLong(MultipartFile::getSize).sum();
+        if (totalBytes > ReporteEvidenciaStorage.MAX_TOTAL_BYTES) {
+            throw new IllegalArgumentException("Las imágenes superan el tamaño total permitido.");
+        }
+
         Reporte reporte = reporteRepository.saveAndFlush(Reporte.builder()
                 .espacio(espacio)
                 .tipoAnomalia(tipoAnomalia)
@@ -116,9 +131,11 @@ public class ReporteService {
                 .creadoEn(LocalDateTime.now())
                 .build());
 
-        if (evidencia != null && !evidencia.isEmpty()) {
-            CloudinaryEvidenciaStorage.StoredEvidence almacenada = evidenciaStorage.guardar(evidencia);
-            try {
+        List<CloudinaryEvidenciaStorage.StoredEvidence> almacenadas = new ArrayList<>();
+        try {
+            for (MultipartFile archivo : archivos) {
+                CloudinaryEvidenciaStorage.StoredEvidence almacenada = evidenciaStorage.guardar(archivo);
+                almacenadas.add(almacenada);
                 evidenciaRepository.saveAndFlush(EvidenciaReporte.builder()
                         .reporte(reporte)
                         .publicId(almacenada.publicId())
@@ -127,10 +144,12 @@ public class ReporteService {
                         .tipoArchivo(almacenada.tipoArchivo())
                         .creadoEn(LocalDateTime.now())
                         .build());
-            } catch (RuntimeException e) {
-                evidenciaStorage.eliminar(almacenada.publicId());
-                throw e;
             }
+        } catch (RuntimeException e) {
+            for (CloudinaryEvidenciaStorage.StoredEvidence almacenada : almacenadas) {
+                evidenciaStorage.eliminar(almacenada.publicId());
+            }
+            throw e;
         }
 
         notificacionService.crearParaReporte(reporte);
@@ -244,16 +263,29 @@ public class ReporteService {
     }
 
     @Transactional(readOnly = true)
-    // Devuelve la evidencia si el usuario puede consultar el reporte.
+    // Devuelve la primera evidencia si el usuario puede consultar el reporte.
     public EvidenciaDescargable obtenerEvidencia(Integer id, String correoUsuario) {
+        validarAccesoReporte(id, correoUsuario);
+        EvidenciaReporte evidencia = evidenciaRepository.findByReporteIdOrderByIdAsc(id).stream()
+                .findFirst()
+                .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
+        return evidenciaStorage.cargar(evidencia);
+    }
+
+    @Transactional(readOnly = true)
+    // Devuelve una evidencia concreta validando que pertenezca al reporte.
+    public EvidenciaDescargable obtenerEvidencia(Integer id, Integer evidenciaId, String correoUsuario) {
+        validarAccesoReporte(id, correoUsuario);
+        EvidenciaReporte evidencia = evidenciaRepository.findByIdAndReporteId(evidenciaId, id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
+        return evidenciaStorage.cargar(evidencia);
+    }
+
+    private void validarAccesoReporte(Integer id, String correoUsuario) {
         Usuario usuario = buscarUsuario(correoUsuario);
         Reporte reporte = reporteRepository.findDetallePorId(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Reporte no encontrado"));
         validarLectura(reporte, usuario);
-
-        EvidenciaReporte evidencia = evidenciaRepository.findByReporteId(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
-        return evidenciaStorage.cargar(evidencia);
     }
 
     @Transactional(readOnly = true)
@@ -395,6 +427,12 @@ public class ReporteService {
 
     private ReporteResponse toDetalleResponse(Reporte reporte, boolean incluirDatosPersonales) {
         ReporteResponse response = toResponse(reporte);
+        List<EvidenciaReporte> evidencias = evidenciaRepository.findByReporteIdOrderByIdAsc(reporte.getId());
+        response.setTieneEvidencia(!evidencias.isEmpty());
+        response.setEvidencias(evidencias.stream()
+                .map(evidencia -> new EvidenciaReporteResponse(
+                        evidencia.getId(), evidencia.getTipoArchivo(), evidencia.getFormato()))
+                .toList());
         if (!incluirDatosPersonales) {
             response.setReportadoPorId(null);
             response.setReportadoPorNombre(null);

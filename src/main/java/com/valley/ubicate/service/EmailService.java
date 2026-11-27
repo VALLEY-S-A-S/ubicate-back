@@ -26,6 +26,9 @@ public class EmailService {
     @Value("${app.mail.logo-url:https://upload.wikimedia.org/wikipedia/commons/5/5f/Universidad_del_Valle.svg}")
     private String logoUrl;
 
+    @Value("${app.frontend-url:http://localhost:5173}")
+    private String frontendUrl;
+
     public EmailService(CorreoTransport correoTransport, EnvioCorreoRepository envioCorreoRepository) {
         this.correoTransport = correoTransport;
         this.envioCorreoRepository = envioCorreoRepository;
@@ -53,6 +56,39 @@ public class EmailService {
             envio.setEstado("FALLIDO");
             envio.setError(e.getClass().getSimpleName());
             envioCorreoRepository.save(envio);
+        }
+    }
+
+    public void sendPasswordChangedEmail(String nombre, String correo, LocalDateTime fecha) {
+        if (correo == null || correo.isBlank()) {
+            return;
+        }
+        try {
+            String nombreSeguro = nombre == null ? "" : nombre;
+            String fechaTexto = fecha == null
+                    ? ""
+                    : fecha.format(java.time.format.DateTimeFormatter.ofPattern(
+                            "dd/MM/yyyy HH:mm", java.util.Locale.ROOT));
+            Map<String, String> detalle = new LinkedHashMap<>();
+            detalle.put("Correo", correo);
+            detalle.put("Fecha del cambio", fechaTexto);
+            String html = CorreoUbicatePlantilla.builder("Contraseña actualizada")
+                    .saludo("Hola " + nombreSeguro + ",")
+                    .introduccion("La contraseña de tu cuenta de Ubícate Univalle fue actualizada correctamente.")
+                    .detalle("Estos son los datos del cambio:", "Información de la cuenta", "Seguridad", detalle)
+                    .nota("Importante", "Si no realizaste este cambio, contacta de inmediato al administrador "
+                            + "de Ubícate Univalle. No compartas tu contraseña con nadie.")
+                    .boton("Ingresar a Ubícate", frontendUrl)
+                    .render();
+            String texto = "Hola " + nombreSeguro + ",\n\n"
+                    + "La contraseña de tu cuenta de Ubícate Univalle fue actualizada correctamente.\n"
+                    + "Correo: " + correo + "\n"
+                    + "Fecha del cambio: " + fechaTexto + "\n\n"
+                    + "Si no realizaste este cambio, contacta de inmediato al administrador.";
+            correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
+                    correo, "Tu contraseña fue actualizada", texto, html));
+        } catch (Exception e) {
+            log.warn("Fallo al enviar correo de cambio de contraseña: {}", e.getClass().getSimpleName());
         }
     }
 

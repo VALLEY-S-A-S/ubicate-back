@@ -7,6 +7,8 @@ import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.valley.ubicate.dto.ReservaRequest;
 import com.valley.ubicate.dto.ReservaResponse;
@@ -25,6 +27,9 @@ import com.valley.ubicate.repository.EventoReservaRepository;
 import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Service
 // @juan david - reglas de negocio para crear, consultar, cancelar y liberar reservas.
 public class ReservaService {
@@ -38,6 +43,7 @@ public class ReservaService {
     private final ReservaMailQueueService reservaMailQueueService;
     private final DisponibilidadEspacioService disponibilidad;
     private final EventoReservaRepository eventoReservaRepository;
+    private final NotificacionReservaService notificacionReservaService;
 
     public ReservaService(ReservaRepository reservaRepository,
             EspacioRepository espacioRepository,
@@ -47,7 +53,8 @@ public class ReservaService {
             AseoNotificacionService aseoNotificacionService,
             ReservaMailQueueService reservaMailQueueService,
             DisponibilidadEspacioService disponibilidad,
-            EventoReservaRepository eventoReservaRepository) {
+            EventoReservaRepository eventoReservaRepository,
+            NotificacionReservaService notificacionReservaService) {
         this.reservaRepository = reservaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
@@ -57,6 +64,7 @@ public class ReservaService {
         this.reservaMailQueueService = reservaMailQueueService;
         this.disponibilidad = disponibilidad;
         this.eventoReservaRepository = eventoReservaRepository;
+        this.notificacionReservaService = notificacionReservaService;
     }
 
     @Transactional
@@ -122,6 +130,7 @@ public class ReservaService {
         aseoNotificacionService.registrarOcupacionReserva(creada);
         reservaCorreoService.programarConfirmacion(creada);
         registrarEvento(creada, solicitante, "CREADA", null);
+        programarNotificacion(creada.getId(), NotificacionReservaService.CREACION);
         return toDto(creada);
     }
 
@@ -171,6 +180,7 @@ public class ReservaService {
         aseoNotificacionService.cancelarOcupacionReserva(cancelada.getId());
         reservaMailQueueService.cancelarPendientesPorReserva(cancelada.getId());
         registrarEvento(cancelada, solicitante, "CANCELADA", Map.<String, Object>of("estado", "CONFIRMADA"));
+        programarNotificacion(cancelada.getId(), NotificacionReservaService.CANCELACION);
         return toDto(cancelada);
     }
 
@@ -213,7 +223,30 @@ public class ReservaService {
         aseoNotificacionService.notificarLiberacion(liberada);
         reservaMailQueueService.cancelarPendientesPorReserva(liberada.getId());
         registrarEvento(liberada, solicitante, "LIBERADA", Map.<String, Object>of("estado", "CONFIRMADA"));
+        programarNotificacion(liberada.getId(), NotificacionReservaService.LIBERACION);
         return toDto(liberada);
+    }
+
+    private void programarNotificacion(Integer reservaId, String tipoEvento) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    ejecutarNotificacion(reservaId, tipoEvento);
+                }
+            });
+            return;
+        }
+        ejecutarNotificacion(reservaId, tipoEvento);
+    }
+
+    private void ejecutarNotificacion(Integer reservaId, String tipoEvento) {
+        try {
+            notificacionReservaService.crearParaSolicitante(reservaId, tipoEvento);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo crear la notificacion {} de la reserva {}: {}",
+                    tipoEvento, reservaId, e.getClass().getSimpleName());
+        }
     }
 
     private String normalizarDescripcion(String descripcion) {
