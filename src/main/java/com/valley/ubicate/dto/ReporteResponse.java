@@ -1,6 +1,7 @@
 package com.valley.ubicate.dto;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -45,4 +46,5 @@ public class ReporteResponse {
     private String completadoPorPrograma;
     private LocalDateTime completadoEn;
     private boolean tieneEvidencia;
+    private List<EvidenciaReporteResponse> evidencias;
 }

@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String,String>> handleUploadSize(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("message", "El archivo supera el tamaño permitido de 5 MiB."));
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("message", "El archivo supera el tamaño permitido. Máximo 10 MB por imagen y 3 imágenes."));
     }
     @ExceptionHandler(PasswordValidationException.class)
     public ResponseEntity<Map<String,Object>> handlePassword(PasswordValidationException e) {

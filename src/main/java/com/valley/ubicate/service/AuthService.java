@@ -145,7 +145,7 @@ public class AuthService {
                 .token(token)
                 .id(usuario.getId())
                 .correoInstitucional(usuario.getCorreoInstitucional())
-                .nombre(usuario.getNombre()).nombres(usuario.getNombres()).apellidos(usuario.getApellidos()).cedulaOCodigo(usuario.getCedulaOCodigo()).cargo(usuario.getCargo())
+                .nombre(usuario.getNombre()).nombres(usuario.getNombres()).apellidos(usuario.getApellidos()).cedulaOCodigo(usuario.getCedulaOCodigo()).cargo(usuario.getCargo()).documentoIdentidad(usuario.getDocumentoIdentidad())
                 .rol(usuario.getRol().getNombre())
                 .sedeId(usuario.getSede() != null ? usuario.getSede().getId() : null)
                 .codigoInstitucional(usuario.getCodigoInstitucional())
@@ -169,10 +169,16 @@ public class AuthService {
                 usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
                 usuario.getSede() == null ? null : usuario.getSede().getId(),
                 usuario.getSede() == null ? null : usuario.getSede().getNombre(),
-                usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(), usuario.getCedulaOCodigo(), usuario.getCargo());
+                usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(),
+                usuario.getCedulaOCodigo(), usuario.getCargo(), usuario.getDocumentoIdentidad());
     }
 
     public void logout(String actor, String correo) { accounts.logout(actor, correo); }
+
+    public void changePassword(String actor, com.valley.ubicate.dto.ChangePasswordRequest request) {
+        var cambio = accounts.changePassword(actor, request.getContraseniaActual(), request.getContraseniaNueva());
+        emailService.sendPasswordChangedEmail(cambio.nombre(), cambio.correo(), cambio.fecha());
+    }
 
     public void register(RegisterRequest request, String bootstrapKey) {
         bootstrapService.register(request, bootstrapKey);

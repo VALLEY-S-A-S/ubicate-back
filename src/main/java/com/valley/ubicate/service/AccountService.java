@@ -139,4 +139,27 @@ public class AccountService {
         var u=users.findIdPorCorreo(normalizar(actor)).flatMap(users::findParaActualizar).orElseThrow();
         u.setTokenVersion(u.getTokenVersion()+1); users.save(u);
     }
+
+    @Transactional
+    public CambioContrasenia changePassword(String actor, String actual, String nueva) {
+        if (actual == null || actual.isBlank()) {
+            throw new IllegalArgumentException("La contraseña actual es obligatoria.");
+        }
+        var u = users.findIdPorCorreo(normalizar(actor))
+                .flatMap(users::findParaActualizar)
+                .orElseThrow(com.valley.ubicate.exception.InvalidCredentialsException::new);
+        if (!encoder.matches(actual, u.getContraseniaHash())) {
+            throw new IllegalArgumentException("La contraseña actual no es correcta.");
+        }
+        PasswordPolicy.validar(nueva);
+        if (encoder.matches(nueva, u.getContraseniaHash())) {
+            throw new IllegalArgumentException("La nueva contraseña debe ser diferente a la actual.");
+        }
+        u.setContraseniaHash(encoder.encode(nueva));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        users.save(u);
+        return new CambioContrasenia(u.getNombre(), u.getCorreoInstitucional(), LocalDateTime.now(clock));
+    }
+
+    public record CambioContrasenia(String nombre, String correo, LocalDateTime fecha) {}
 }

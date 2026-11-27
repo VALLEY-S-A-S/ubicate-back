@@ -60,6 +60,14 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
     }
 
+    @PostMapping("/change-password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            @Valid @RequestBody com.valley.ubicate.dto.ChangePasswordRequest request,
+            java.security.Principal principal) {
+        authService.changePassword(principal.getName(), request);
+        return ResponseEntity.ok(Map.of("message", "Contraseña actualizada correctamente."));
+    }
+
     @GetMapping("/bootstrap-status")
     public ResponseEntity<Map<String, Boolean>> bootstrapStatus() {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")

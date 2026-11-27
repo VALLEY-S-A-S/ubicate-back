@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -161,6 +163,37 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> authService.login(request))
                 .isInstanceOf(InvalidCredentialsException.class);
+    }
+
+    @Test
+    void cambioDeContraseniaDelegaYEnviaCorreoDeConfirmacion() {
+        var request = com.valley.ubicate.dto.ChangePasswordRequest.builder()
+                .contraseniaActual("Actual1")
+                .contraseniaNueva("NuevaPassword1")
+                .build();
+        var cambio = new AccountService.CambioContrasenia(
+                "Usuario Prueba", "test@correounivalle.edu.co", LocalDateTime.of(2026, 11, 26, 14, 30));
+        when(accounts.changePassword("test@correounivalle.edu.co", "Actual1", "NuevaPassword1"))
+                .thenReturn(cambio);
+
+        authService.changePassword("test@correounivalle.edu.co", request);
+
+        verify(emailService).sendPasswordChangedEmail(
+                "Usuario Prueba", "test@correounivalle.edu.co", cambio.fecha());
+    }
+
+    @Test
+    void cambioDeContraseniaFallidoNoEnviaCorreo() {
+        var request = com.valley.ubicate.dto.ChangePasswordRequest.builder()
+                .contraseniaActual("Incorrecta1")
+                .contraseniaNueva("NuevaPassword1")
+                .build();
+        when(accounts.changePassword("test@correounivalle.edu.co", "Incorrecta1", "NuevaPassword1"))
+                .thenThrow(new IllegalArgumentException("La contraseña actual no es correcta."));
+
+        assertThatThrownBy(() -> authService.changePassword("test@correounivalle.edu.co", request))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(emailService);
     }
 
     private Usuario usuarioDePrueba() {

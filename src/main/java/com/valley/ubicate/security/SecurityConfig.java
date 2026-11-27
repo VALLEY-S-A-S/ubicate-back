@@ -174,10 +174,12 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.REPORTES_PENDIENTES.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar")
                         .hasAnyRole(RolesUsuario.REPORTES_COMPLETAR.toArray(String[]::new))
-                        .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia")
+                        .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia", "/api/reportes/*/evidencias/*")
                         .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes", "/api/reportes/*")
                         .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
+                        .requestMatchers("/api/notificaciones/reservas", "/api/notificaciones/reservas/**")
+                        .hasAnyRole(RolesUsuario.RESERVAS.toArray(String[]::new))
                         .requestMatchers("/api/notificaciones", "/api/notificaciones/**")
                         .hasAnyRole(RolesUsuario.REPORTES_ATENCION.toArray(String[]::new))
                         // @juan david - las reservas solo pueden ser creadas, consultadas o canceladas por usuarios institucionales con rol permitido
