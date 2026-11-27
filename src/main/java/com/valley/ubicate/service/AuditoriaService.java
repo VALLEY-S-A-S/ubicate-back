@@ -1,7 +1,13 @@
 package com.valley.ubicate.service;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 
+import org.apache.poi.ss.usermodel.Font;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -20,6 +26,11 @@ import com.valley.ubicate.repository.EventoReservaRepository;
 @Service
 // HU-09: consulta de auditoria/trazabilidad de reservas (solo lectura, admin).
 public class AuditoriaService {
+
+    private static final List<String> CABECERAS_EXPORT = List.of(
+            "ID Reserva", "Evento", "Responsable", "Código", "Rol", "Fecha del evento",
+            "Inicio", "Fin", "Torre", "Piso", "Aula", "Tipo de espacio", "Descripción", "Situación");
+    private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     private final EventoReservaRepository eventoReservaRepository;
 
@@ -40,6 +51,103 @@ public class AuditoriaService {
                 ahora, PageRequest.of(pagina, tamano));
 
         return PageResponse.of(page.map(ev -> toDto(ev, ahora)));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportarReservas(
+            LocalDateTime desde, LocalDateTime hasta, Integer bloqueId, Integer pisoId,
+            Integer tipoEspacioId, String rol, String tipoEvento, String situacion, String q) {
+        LocalDateTime ahora = LocalDateTime.now();
+        List<AuditoriaReservaEventoResponse> filas = eventoReservaRepository.buscarAuditoriaTodo(
+                desde, hasta, bloqueId, pisoId, tipoEspacioId,
+                vacioANull(rol), vacioANull(tipoEvento), vacioANull(situacion), vacioANull(q), ahora)
+                .stream()
+                .map(ev -> toDto(ev, ahora))
+                .toList();
+        return construirExcel(filas);
+    }
+
+    private byte[] construirExcel(List<AuditoriaReservaEventoResponse> filas) {
+        try (var libro = new XSSFWorkbook(); var out = new ByteArrayOutputStream()) {
+            var hoja = libro.createSheet("Auditoría reservas");
+            var estiloCabecera = libro.createCellStyle();
+            Font fuente = libro.createFont();
+            fuente.setBold(true);
+            estiloCabecera.setFont(fuente);
+
+            var cabecera = hoja.createRow(0);
+            for (int i = 0; i < CABECERAS_EXPORT.size(); i++) {
+                var celda = cabecera.createCell(i);
+                celda.setCellValue(CABECERAS_EXPORT.get(i));
+                celda.setCellStyle(estiloCabecera);
+            }
+
+            for (int i = 0; i < filas.size(); i++) {
+                var fila = hoja.createRow(i + 1);
+                String[] valores = valoresExport(filas.get(i));
+                for (int j = 0; j < valores.length; j++) {
+                    fila.createCell(j).setCellValue(valores[j]);
+                }
+            }
+            for (int i = 0; i < CABECERAS_EXPORT.size(); i++) {
+                hoja.autoSizeColumn(i);
+            }
+            libro.write(out);
+            return out.toByteArray();
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo generar el Excel de auditoría", e);
+        }
+    }
+
+    private String[] valoresExport(AuditoriaReservaEventoResponse dto) {
+        return new String[]{
+                texto(dto.getReservaId()), etiquetaEvento(dto.getTipoEvento()),
+                texto(dto.getResponsableNombre()), texto(dto.getResponsableCodigo()),
+                etiquetaRol(dto.getRol()), fecha(dto.getFechaEvento()),
+                fecha(dto.getInicio()), fecha(dto.getFin()),
+                texto(dto.getTorre()), texto(dto.getPiso()), texto(dto.getAula()),
+                texto(dto.getTipoEspacio()), texto(dto.getDescripcion()),
+                etiquetaSituacion(dto.getSituacion())
+        };
+    }
+
+    private static String texto(Object valor) {
+        return valor != null ? String.valueOf(valor) : "";
+    }
+
+    private static String fecha(LocalDateTime valor) {
+        return valor != null ? valor.format(FORMATO_FECHA) : "";
+    }
+
+    private static String etiquetaEvento(String valor) {
+        if (valor == null) return "";
+        return switch (valor) {
+            case "CREADA" -> "Creada";
+            case "CANCELADA" -> "Cancelada";
+            case "LIBERADA" -> "Liberada";
+            default -> valor;
+        };
+    }
+
+    private static String etiquetaRol(String valor) {
+        if (valor == null) return "";
+        return switch (valor) {
+            case "ESTUDIANTE" -> "Estudiante";
+            case "DOCENTE" -> "Docente";
+            default -> valor;
+        };
+    }
+
+    private static String etiquetaSituacion(String valor) {
+        if (valor == null) return "";
+        return switch (valor) {
+            case "PROXIMA" -> "Próxima";
+            case "EN_PROCESO" -> "En proceso";
+            case "FINALIZADA" -> "Finalizada";
+            case "CANCELADA" -> "Cancelada";
+            case "LIBERADA" -> "Liberada";
+            default -> valor;
+        };
     }
 
     private AuditoriaReservaEventoResponse toDto(EventoReserva ev, LocalDateTime ahora) {
