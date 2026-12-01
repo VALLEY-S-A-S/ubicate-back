@@ -170,7 +170,10 @@ public class AseoNotificacionService {
                     .mensaje(mensaje)
                     .creada(ahora)
                     .build());
-            enviarCorreo(destinatario, ocupacion, mensaje);
+            // lady vidal - respeta la preferencia del usuario para avisos de aseo por correo
+            if (!Boolean.FALSE.equals(destinatario.getNotificacionesActivas())) {
+                enviarCorreo(destinatario, ocupacion, mensaje);
+            }
         }
     }
 
