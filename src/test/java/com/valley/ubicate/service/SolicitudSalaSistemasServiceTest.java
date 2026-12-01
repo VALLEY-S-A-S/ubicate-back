@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -65,11 +66,15 @@ class SolicitudSalaSistemasServiceTest {
     @Mock
     private Environment environment;
 
+    @Mock
+    private DisponibilidadEspacioService disponibilidad;
+
     private SolicitudSalaSistemasService servicio(String destinatario, String... perfiles) {
         lenient().when(environment.getActiveProfiles()).thenReturn(perfiles);
         return new SolicitudSalaSistemasService(
                 transporte, usuarios, espacios, cambios, environment,
-                Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZONA), destinatario);
+                Clock.fixed(Instant.parse("2026-12-01T12:00:00Z"), ZONA), disponibilidad,
+                destinatario);
     }
 
     @Test
@@ -204,6 +209,43 @@ class SolicitudSalaSistemasServiceTest {
 
         verify(cambios, never()).proximas(any());
         verify(transporte).enviar(any());
+    }
+
+    @Test
+    void enviar_horarioOcupadoNoEnviaCorreo() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+        doThrow(new CambioPuntualAulaException(CodigoErrorAula.SALON_NO_DISPONIBLE))
+                .when(disponibilidad).validarDisponible(any(), any(), any(), any(), any());
+
+        assertThatThrownBy(() -> service.enviar(solicitud("x"), SOLICITANTE))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        error -> assertThat(error.getCodigo())
+                                .isEqualTo(CodigoErrorAula.SALON_NO_DISPONIBLE));
+        verify(transporte, never()).enviar(any());
+    }
+
+    @Test
+    void enviar_incluyeLaDescripcionCompletaEnElCorreo() throws Exception {
+        var service = servicio(DESTINO_TEST, "test");
+        stubSolicitanteYEspacio();
+        var reserva = new SolicitudSalaSistemasRequest("RESERVA", null, 510,
+                LocalDate.of(2026, 12, 1), LocalTime.of(8, 0), LocalTime.of(10, 0),
+                "Asignatura y programa: Ing. de Sistemas | No. estudiantes: 25 | "
+                        + "Requerimiento/Software: Python 3.12");
+
+        service.enviar(reserva, SOLICITANTE);
+
+        var captor = ArgumentCaptor.forClass(CorreoMensaje.class);
+        verify(transporte).enviar(captor.capture());
+        CorreoMensaje enviado = captor.getValue();
+        assertThat(enviado.texto()).contains("Información suministrada:")
+                .contains("Asignatura y programa: Ing. de Sistemas")
+                .contains("No. estudiantes: 25")
+                .contains("Requerimiento/Software: Python 3.12");
+        assertThat(enviado.texto()).contains("Ana Torres")
+                .contains("DOCENTE");
+        assertThat(enviado.html()).contains("Asignatura y programa: Ing. de Sistemas");
     }
 
     private void stubSolicitanteYEspacio() {

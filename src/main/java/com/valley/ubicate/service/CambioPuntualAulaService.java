@@ -99,6 +99,13 @@ public class CambioPuntualAulaService {
         disponibilidad.validarDisponible(List.of(destino.getId()), fechaClase,
                 franja.getHoraInicio(), franja.getHoraFin(), franja.getId());
 
+        //@HU-25 - pasar a la Sala de sistemas solo se pide cuando el horario de
+        //la clase está libre: se abre el formulario externo sin guardar evento.
+        if (esSalaSistemas(destino)) {
+            throw new CambioPuntualAulaException(
+                    CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS);
+        }
+
         Espacio anterior = salaActual(franja, fechaClase, habitual.getEspacio());
         CambioPuntualAula evento = CambioPuntualAula.builder()
                 .franja(franja)
@@ -302,16 +309,14 @@ public class CambioPuntualAulaService {
         if (espacioDestinoId == null) {
             throw new CambioPuntualAulaException(CodigoErrorAula.SOLICITUD_INVALIDA);
         }
-        Espacio destino = espacios.findById(espacioDestinoId)
+        return espacios.findById(espacioDestinoId)
                 .orElseThrow(() -> new CambioPuntualAulaException(CodigoErrorAula.SALON_NO_DISPONIBLE));
-        // La excepción depende del salón solicitado, no del habitual: pedir
-        // pasar a sistemas abre el formulario externo en la etapa 3.
-        if (destino.getTipoEspacio() != null
-                && TIPO_SALA_SISTEMAS.equalsIgnoreCase(destino.getTipoEspacio().getNombre())) {
-            throw new CambioPuntualAulaException(
-                    CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS);
-        }
-        return destino;
+    }
+
+    //@HU-25 - depende del salón solicitado, no del habitual.
+    private boolean esSalaSistemas(Espacio espacio) {
+        return espacio != null && espacio.getTipoEspacio() != null
+                && TIPO_SALA_SISTEMAS.equalsIgnoreCase(espacio.getTipoEspacio().getNombre());
     }
 
     private Espacio salaActual(FranjaAcademica franja, LocalDate fechaClase, Espacio habitual) {
