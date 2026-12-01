@@ -7,6 +7,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -55,6 +56,7 @@ public class SolicitudSalaSistemasService implements InitializingBean {
     private final Environment environment;
     private final Clock clock;
     private final String destinatario;
+    private final DisponibilidadEspacioService disponibilidad;
     private final Map<Integer, Deque<LocalDateTime>> envios = new ConcurrentHashMap<>();
 
     public SolicitudSalaSistemasService(CorreoTransport transporte,
@@ -63,6 +65,7 @@ public class SolicitudSalaSistemasService implements InitializingBean {
             CambioPuntualAulaService cambios,
             Environment environment,
             Clock clock,
+            DisponibilidadEspacioService disponibilidad,
             @Value("${app.sala-sistemas.destinatario:}") String destinatario) {
         this.transporte = transporte;
         this.usuarios = usuarios;
@@ -70,6 +73,7 @@ public class SolicitudSalaSistemasService implements InitializingBean {
         this.cambios = cambios;
         this.environment = environment;
         this.clock = clock;
+        this.disponibilidad = disponibilidad;
         this.destinatario = destinatario;
     }
 
@@ -103,30 +107,44 @@ public class SolicitudSalaSistemasService implements InitializingBean {
         if ("CAMBIO_CLASE".equalsIgnoreCase(request.tipoSolicitud().trim())) {
             validarContextoCambio(request, correoSolicitante);
         }
+
+        //@HU-25 - el horario puede ocuparse mientras la persona completa el
+        //formulario: se vuelve a comprobar habilitación y disponibilidad justo
+        //antes de enviar el correo. Si está ocupado no se envía nada.
+        disponibilidad.validarElegible(espacio, null);
+        disponibilidad.validarDisponible(List.of(espacio.getId()), request.fecha(),
+                request.horaInicio(), request.horaFin(),
+                "CAMBIO_CLASE".equalsIgnoreCase(request.tipoSolicitud().trim())
+                        ? request.franjaId()
+                        : null);
+
         registrarEnvio(solicitante.getId());
 
         String descripcion = sanitizar(request.descripcion());
         String asunto = "Solicitud de Sala de sistemas: " + request.fecha().format(FECHA)
                 + " " + request.horaInicio().format(HORA);
+        String solicitanteLinea = solicitante.getNombre() + " ("
+                + solicitante.getCorreoInstitucional() + ")"
+                + (solicitante.getRol() == null || solicitante.getRol().getNombre() == null
+                        ? ""
+                        : " · " + solicitante.getRol().getNombre());
         String texto = "Hola,\n\n"
                 + "Se recibe una solicitud para la Sala de sistemas.\n\n"
-                + "Solicitante: " + solicitante.getNombre()
-                + " (" + solicitante.getCorreoInstitucional() + ")\n"
+                + "Solicitante: " + solicitanteLinea + "\n"
                 + "Tipo: " + request.tipoSolicitud()
                 + "\nFecha: " + request.fecha().format(FECHA)
                 + "\nHorario: " + request.horaInicio().format(HORA) + " - "
                 + request.horaFin().format(HORA)
-                + "\nDescripción: " + descripcion
+                + "\n\nInformación suministrada:\n" + descripcion
                 + "\n\nEsta solicitud no crea reserva ni modifica el horario: "
                 + "queda pendiente de gestión externa.\n";
         Map<String, String> detalle = new LinkedHashMap<>();
-        detalle.put("Solicitante", solicitante.getNombre() + " ("
-                + solicitante.getCorreoInstitucional() + ")");
+        detalle.put("Solicitante", solicitanteLinea);
         detalle.put("Tipo", request.tipoSolicitud());
         detalle.put("Fecha", request.fecha().format(FECHA));
         detalle.put("Horario", request.horaInicio().format(HORA) + " - "
                 + request.horaFin().format(HORA));
-        detalle.put("Descripción", descripcion);
+        detalle.put("Información suministrada", descripcion);
         String html = CorreoUbicatePlantilla.builder("Solicitud de Sala de sistemas")
                 .saludo("Hola,")
                 .introduccion("Se recibe una solicitud para la Sala de sistemas.")

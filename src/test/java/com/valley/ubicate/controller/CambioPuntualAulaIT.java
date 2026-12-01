@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -44,7 +45,10 @@ class CambioPuntualAulaIT {
 
     static final String ADMIN = "admin@correounivalle.edu.co";
     static final String PASSWORD = "NuevaPassword1";
-    static final LocalDate FECHA = LocalDate.of(2026, 12, 1); // martes
+    static final ZoneId ZONA = ZoneId.of("America/Bogota");
+    static final LocalDate HOY = LocalDate.now(ZONA);
+    static final LocalDate FECHA = HOY.plusDays(2);
+    static final LocalDate SEMANA_SIGUIENTE = FECHA.plusDays(7);
 
     @Autowired
     MockMvc mvc;
@@ -83,6 +87,8 @@ class CambioPuntualAulaIT {
         int programa = id("select id from programa where nombre='Ingeniería de Sistemas'");
         int asignatura = id("select id from asignatura where codigo='IS-101'");
         int periodo = id("select id from periodo_academico where nombre='2026-2'");
+        jdbc.update("update periodo_academico set fecha_inicio=?, fecha_fin=? where nombre='2026-2'",
+                HOY.minusDays(1), SEMANA_SIGUIENTE);
 
         salonHabitual = insertarEspacio(sede, tipo, "IT-H", "Aula 101");
         salonDestino = insertarEspacio(sede, tipo, "IT-T", "Aula 213");
@@ -92,11 +98,11 @@ class CambioPuntualAulaIT {
                 Integer.class, programa, asignatura, periodo, docente);
         franjaId = jdbc.queryForObject(
                 "insert into franja_academica(grupo_id, dia_semana, hora_inicio, hora_fin) "
-                        + "values (?, 2, TIME '08:00', TIME '10:00') returning id",
-                Integer.class, grupo);
+                        + "values (?, ?, TIME '08:00', TIME '10:00') returning id",
+                Integer.class, grupo, FECHA.getDayOfWeek().getValue());
         jdbc.update("insert into asignacion_espacio(franja_id, espacio_id, asignado_por, "
-                + "vigente_desde, vigente_hasta) values (?, ?, ?, DATE '2026-08-01', DATE '2026-12-15')",
-                franjaId, salonHabitual, docente);
+                + "vigente_desde, vigente_hasta) values (?, ?, ?, ?, ?)",
+                franjaId, salonHabitual, docente, HOY.minusDays(1), SEMANA_SIGUIENTE);
     }
 
     @Test
@@ -121,23 +127,23 @@ class CambioPuntualAulaIT {
                         .content("{\"espacioId\":" + salonDestino + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tipoEvento").value("CAMBIO"))
-                .andExpect(jsonPath("$.fechaClase").value("2026-12-01"))
+                .andExpect(jsonPath("$.fechaClase").value(FECHA.toString()))
                 .andExpect(jsonPath("$.cambioPuntualActivo").value(true))
                 .andExpect(jsonPath("$.mensaje")
                         .value("El salón de la clase fue actualizado."));
 
         // el horario personal de esa fecha muestra el salón nuevo
-        mvc.perform(get("/api/horarios/mios").param("fecha", "2026-12-01")
+        mvc.perform(get("/api/horarios/mios").param("fecha", FECHA.toString())
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.fechaConsultada").value("2026-12-01"))
+                .andExpect(jsonPath("$.fechaConsultada").value(FECHA.toString()))
                 .andExpect(jsonPath("$.contenido[0].franjaId").value(franjaId))
                 .andExpect(jsonPath("$.contenido[0].salon").value("IT-T"))
                 .andExpect(jsonPath("$.contenido[0].salonHabitual").value("IT-H"))
                 .andExpect(jsonPath("$.contenido[0].cambioPuntualActivo").value(true));
 
         // la semana siguiente no tiene excepción: vuelve al salón habitual
-        mvc.perform(get("/api/horarios/mios").param("fecha", "2026-12-08")
+        mvc.perform(get("/api/horarios/mios").param("fecha", SEMANA_SIGUIENTE.toString())
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contenido[0].salon").value("IT-H"))
@@ -150,7 +156,7 @@ class CambioPuntualAulaIT {
                 .andExpect(jsonPath("$.salonEfectivo").value("Aula 101"))
                 .andExpect(jsonPath("$.cambioPuntualActivo").value(false));
 
-        mvc.perform(get("/api/horarios/mios").param("fecha", "2026-12-01")
+        mvc.perform(get("/api/horarios/mios").param("fecha", FECHA.toString())
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contenido[0].salon").value("IT-H"))
@@ -163,7 +169,7 @@ class CambioPuntualAulaIT {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.contenido[0].franjaId").value(franjaId))
-                .andExpect(jsonPath("$.contenido[0].fechaClase").value("2026-12-01"))
+                .andExpect(jsonPath("$.contenido[0].fechaClase").value(FECHA.toString()))
                 .andExpect(jsonPath("$.contenido[0].salonHabitual").value("Aula 101"))
                 .andExpect(jsonPath("$.contenido[0].cambioPuntualActivo").value(false));
     }
@@ -182,7 +188,7 @@ class CambioPuntualAulaIT {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(json.writeValueAsString(Map.of(
                                     "espacioId", salon,
-                                    "fecha", "2026-12-01",
+                                    "fecha", FECHA.toString(),
                                     "horaInicio", "08:00",
                                     "horaFin", "10:00",
                                     "descripcionEvento", "Prueba de bloqueo"))))
@@ -202,7 +208,7 @@ class CambioPuntualAulaIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(Map.of(
                                 "espacioId", salaSistemas,
-                                "fecha", "2026-12-01",
+                                "fecha", FECHA.toString(),
                                 "horaInicio", "08:00",
                                 "horaFin", "09:00",
                                 "descripcionEvento", "Solicitud de prueba"))))

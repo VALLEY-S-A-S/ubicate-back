@@ -208,9 +208,9 @@ class ReservaServiceTest {
     }
 
     @Test
-    void crear_salaSistemasDevuelveCodigoFormularioAntesDeValidarEstado() {
+    void crear_salaSistemasDisponibleAbreElFormularioSinGuardar() {
         Usuario usuario = usuario(1);
-        Espacio sistemas = espacio(10, "DESHABILITADO");
+        Espacio sistemas = espacio(10, "DISPONIBLE");
         sistemas.setTipoEspacio(TipoEspacio.builder().id(2).nombre("Sala de sistemas").build());
         when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
         when(espacioRepository.findById(10)).thenReturn(Optional.of(sistemas));
@@ -221,9 +221,42 @@ class ReservaServiceTest {
                         error -> assertThat(error.getCodigo())
                                 .isEqualTo(CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS));
 
-        verify(espacioRepository, never()).bloquearPorIds(any());
-        verify(disponibilidad, never()).ocupados(any(), any(), any(), any());
+        verify(espacioRepository).bloquearPorIds(any());
+        verify(disponibilidad).ocupados(any(), any(), any(), any());
         verify(reservaRepository, never()).saveAndFlush(any(Reserva.class));
+    }
+
+    @Test
+    void crear_salaSistemasOcupadaNoAbreElFormulario() {
+        Usuario usuario = usuario(1);
+        Espacio sistemas = espacio(10, "DISPONIBLE");
+        sistemas.setTipoEspacio(TipoEspacio.builder().id(2).nombre("Sala de sistemas").build());
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(espacioRepository.findById(10)).thenReturn(Optional.of(sistemas));
+        when(disponibilidad.ocupados(any(), any(), any(), any())).thenReturn(Set.of(10));
+
+        assertThatThrownBy(() -> reservaService.crear(
+                request(LocalDate.now().plusDays(2), "08:00", "09:00"), CORREO))
+                .isInstanceOf(ReservaConflictoException.class)
+                .hasMessageContaining("salón");
+
+        verify(reservaRepository, never()).saveAndFlush(any(Reserva.class));
+    }
+
+    @Test
+    void crear_salaSistemasDeshabilitadaNoAbreElFormulario() {
+        Usuario usuario = usuario(1);
+        Espacio sistemas = espacio(10, "DESHABILITADO");
+        sistemas.setTipoEspacio(TipoEspacio.builder().id(2).nombre("Sala de sistemas").build());
+        when(usuarioRepository.findByCorreoInstitucional(CORREO)).thenReturn(Optional.of(usuario));
+        when(espacioRepository.findById(10)).thenReturn(Optional.of(sistemas));
+
+        assertThatThrownBy(() -> reservaService.crear(
+                request(LocalDate.now().plusDays(2), "08:00", "09:00"), CORREO))
+                .isInstanceOf(SolicitudReservaInvalidaException.class)
+                .hasMessageContaining("no se encuentra disponible");
+
+        verify(espacioRepository, never()).bloquearPorIds(any());
     }
 
     @Test

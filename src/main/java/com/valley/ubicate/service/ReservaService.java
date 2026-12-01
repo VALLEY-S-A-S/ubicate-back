@@ -80,15 +80,12 @@ public class ReservaService {
         Espacio espacio = espacioRepository.findById(request.getEspacioId())
                 .orElseThrow(() -> new RecursoNoEncontradoException("Espacio no encontrado"));
 
-        //@HU-25 - nunca se reserva directamente una Sala de sistemas. La
-        //respuesta estable abre el formulario externo antes de validar estado,
-        //bloqueos o persistir cualquier reserva.
-        if (espacio.getTipoEspacio() != null
+        //@HU-25 - nunca se reserva directamente una Sala de sistemas: el
+        //formulario externo solo se abre si además el horario solicitado está
+        //libre, para no pedir una sala que no se puede entregar.
+        boolean salaSistemas = espacio.getTipoEspacio() != null
                 && CambioPuntualAulaService.TIPO_SALA_SISTEMAS
-                        .equalsIgnoreCase(espacio.getTipoEspacio().getNombre())) {
-            throw new CambioPuntualAulaException(
-                    CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS);
-        }
+                        .equalsIgnoreCase(espacio.getTipoEspacio().getNombre());
 
         if (espacio.getEstado() != EstadoEspacio.DISPONIBLE) {
             throw new SolicitudReservaInvalidaException("espacioId",
@@ -109,6 +106,11 @@ public class ReservaService {
             throw new ReservaConflictoException("espacioId",
                     "El salón no está disponible en el horario seleccionado. " +
                             "Por favor selecciona otro salón u horario.");
+        }
+
+        if (salaSistemas) {
+            throw new CambioPuntualAulaException(
+                    CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS);
         }
 
         if (reservaRepository.existeCruceSolicitante(solicitante.getId(), inicio, fin)) {

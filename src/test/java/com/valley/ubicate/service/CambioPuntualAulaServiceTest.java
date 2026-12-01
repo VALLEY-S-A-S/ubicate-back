@@ -227,6 +227,24 @@ class CambioPuntualAulaServiceTest {
                 .cambiar(CORREO, FRANJA_ID, DESTINO_ID))
                 .isInstanceOfSatisfying(CambioPuntualAulaException.class, e -> assertThat(e.getCodigo())
                         .isEqualTo(CodigoErrorAula.REQUIERE_FORMULARIO_SALA_SISTEMAS));
+        verify(cambios, never()).saveAndFlush(any(CambioPuntualAula.class));
+    }
+
+    @Test
+    void cambiar_aSalaDeSistemasOcupadaNoAbreElFormulario() {
+        stubDocenteYFranja();
+        when(asignaciones.findVigentesDeFranja(FRANJA_ID, FECHA)).thenReturn(List.of(asignacion()));
+        when(espacios.findById(DESTINO_ID)).thenReturn(Optional.of(espacio(213, "Sala de sistemas", 1,
+                EstadoEspacio.DISPONIBLE)));
+        when(asignaciones.findEspaciosOcupadosPorClases(any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(DESTINO_ID));
+
+        assertThatThrownBy(() -> servicio(LocalDateTime.of(2026, 12, 1, 7, 0))
+                .cambiar(CORREO, FRANJA_ID, DESTINO_ID))
+                .isInstanceOfSatisfying(CambioPuntualAulaException.class,
+                        e -> assertThat(e.getCodigo()).isEqualTo(CodigoErrorAula.SALON_NO_DISPONIBLE))
+                .hasMessage("Salón no disponible");
+        verify(cambios, never()).saveAndFlush(any(CambioPuntualAula.class));
     }
 
     @Test
