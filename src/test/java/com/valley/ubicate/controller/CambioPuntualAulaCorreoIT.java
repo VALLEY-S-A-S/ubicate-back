@@ -5,6 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -43,6 +47,11 @@ class CambioPuntualAulaCorreoIT {
 
     static final String ADMIN = "admin@correounivalle.edu.co";
     static final String PASSWORD = "NuevaPassword1";
+    static final ZoneId ZONA = ZoneId.of("America/Bogota");
+    static final LocalDate HOY = LocalDate.now(ZONA);
+    static final LocalDate FECHA = HOY.plusDays(2);
+    static final DateTimeFormatter FECHA_CORREO =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT);
 
     @Autowired
     MockMvc mvc;
@@ -98,11 +107,11 @@ class CambioPuntualAulaCorreoIT {
                 Integer.class, programa, asignatura, periodo, docente);
         franjaId = jdbc.queryForObject(
                 "insert into franja_academica(grupo_id, dia_semana, hora_inicio, hora_fin) "
-                        + "values (?, 2, TIME '08:00', TIME '10:00') returning id",
-                Integer.class, grupo);
+                        + "values (?, ?, TIME '08:00', TIME '10:00') returning id",
+                Integer.class, grupo, FECHA.getDayOfWeek().getValue());
         jdbc.update("insert into asignacion_espacio(franja_id, espacio_id, asignado_por, "
-                + "vigente_desde, vigente_hasta) values (?, ?, ?, DATE '2026-08-01', DATE '2026-12-15')",
-                franjaId, habitual, docente);
+                + "vigente_desde, vigente_hasta) values (?, ?, ?, ?, ?)",
+                franjaId, habitual, docente, HOY.minusDays(1), FECHA);
     }
 
     @Test
@@ -113,7 +122,7 @@ class CambioPuntualAulaCorreoIT {
         var mensaje = correos.enviados().get(0);
         assertThat(mensaje.destinatario()).isEqualTo(ADMIN);
         assertThat(mensaje.asunto()).contains("Salón actualizado");
-        assertThat(mensaje.texto()).contains("01/12/2026").contains("08:00 - 10:00");
+        assertThat(mensaje.texto()).contains(FECHA.format(FECHA_CORREO)).contains("08:00 - 10:00");
         assertThat(mensaje.texto()).contains("Aula 101").contains("Aula 213");
         assertThat(mensaje.texto()).contains("únicamente a esa fecha");
         assertThat(correos.intentos()).isEqualTo(1);
