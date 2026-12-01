@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -182,7 +183,8 @@ class ReservaCorreoServiceTest {
         verify(correoTransport, times(1)).enviar(captor.capture());
         assertThat(captor.getValue().destinatario()).isEqualTo(SOLICITANTE);
         assertThat(captor.getValue().asunto()).contains("Recordatorio de reserva");
-        verifyNoInteractions(usuarioRepository);
+        verify(usuarioRepository).findByCorreoInstitucional(SOLICITANTE);
+        verify(usuarioRepository, never()).findNotificables(any(), anyCollection(), any());
     }
 
     @Test
@@ -196,7 +198,30 @@ class ReservaCorreoServiceTest {
         verify(correoTransport, times(1)).enviar(captor.capture());
         assertThat(captor.getValue().destinatario()).isEqualTo(SOLICITANTE);
         assertThat(captor.getValue().asunto()).contains("Reserva confirmada");
-        verifyNoInteractions(usuarioRepository);
+        verify(usuarioRepository).findByCorreoInstitucional(SOLICITANTE);
+        verify(usuarioRepository, never()).findNotificables(any(), anyCollection(), any());
+    }
+
+    @Test
+    void confirmacion_omiteCorreoPersonalSiDesactivoNotificaciones() throws Exception {
+        when(usuarioRepository.findByCorreoInstitucional(SOLICITANTE))
+                .thenReturn(Optional.of(usuario(10, SOLICITANTE, false)));
+        ReservaCorreoService sinOperativos = new ReservaCorreoService(correoTransport, usuarioRepository,
+                reservaRepository, "", "", "http://localhost:5173", colaOperativa);
+
+        sinOperativos.enviarConfirmacion(datos(SOLICITANTE));
+
+        verifyNoInteractions(correoTransport);
+    }
+
+    @Test
+    void operativoEncolado_omiteCorreoSiDesactivoNotificaciones() throws Exception {
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN))
+                .thenReturn(Optional.of(usuario(20, ADMIN, false)));
+
+        service.enviarOperativoEncolado(datos(SOLICITANTE), ADMIN);
+
+        verifyNoInteractions(correoTransport);
     }
 
     @Test
@@ -328,10 +353,15 @@ class ReservaCorreoServiceTest {
     }
 
     private Usuario usuario(Integer id, String correo) {
+        return usuario(id, correo, true);
+    }
+
+    private Usuario usuario(Integer id, String correo, boolean notificacionesActivas) {
         return Usuario.builder()
                 .id(id)
                 .nombre("Responsable")
                 .correoInstitucional(correo)
+                .notificacionesActivas(notificacionesActivas)
                 .build();
     }
 
