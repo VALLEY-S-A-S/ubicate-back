@@ -171,7 +171,8 @@ class AutorizacionIT {
                 .header("Authorization","Bearer "+adminToken)).andExpect(status().isOk()).andReturn().getResponse();
         var body=json.readTree(response.getContentAsString());var keys=new ArrayList<String>();body.fieldNames().forEachRemaining(keys::add);
         assertThat(keys).containsExactlyInAnyOrder("id","nombre","correoInstitucional","rol","sedeId","sedeNombre","codigoInstitucional","programa",
-                "nombres","apellidos","cedulaOCodigo","cargo","documentoIdentidad");
+                "nombres","apellidos","cedulaOCodigo","cargo","documentoIdentidad","notificacionesActivas");
+        assertThat(body.get("notificacionesActivas").asBoolean()).isTrue();
         assertThat(body.get("correoInstitucional").asText()).isEqualTo(ADMIN);
         // El administrador bootstrap no tiene los datos de la persona importada.
         for (String campo : List.of("nombres", "apellidos", "cedulaOCodigo", "cargo"))
