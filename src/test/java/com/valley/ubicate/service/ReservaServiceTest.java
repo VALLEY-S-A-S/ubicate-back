@@ -313,6 +313,7 @@ class ReservaServiceTest {
         assertThat(response.getCanceladaEn()).isNotNull();
         assertThat(reserva.getEstado()).isEqualTo("CANCELADA");
         verify(reservaMailQueueService).cancelarPendientesPorReserva(7);
+        verify(reservaCorreoService).programarCancelacion(reserva);
     }
 
     @Test

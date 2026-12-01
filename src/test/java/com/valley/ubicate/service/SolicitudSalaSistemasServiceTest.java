@@ -104,7 +104,9 @@ class SolicitudSalaSistemasServiceTest {
         assertThat(enviado.copia()).isEqualTo(SOLICITANTE);
         // la descripción llega en una sola línea: sin CRLF del usuario
         assertThat(enviado.texto()).contains("Primera línea segunda línea");
-        assertThat(enviado.asunto()).contains("01/12/2026");
+        assertThat(enviado.asunto()).contains("01/12/2026", "08:00");
+        assertThat(enviado.texto()).contains("Horario: 08:00 - 10:00");
+        assertThat(enviado.html()).contains("01/12/2026", "08:00 - 10:00");
     }
 
     @Test

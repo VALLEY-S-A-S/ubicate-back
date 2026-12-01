@@ -116,6 +116,20 @@ public class ReservaCorreoService {
         programar(reserva, this::enviarRecordatorio);
     }
 
+    // @juan david - encola el aviso de cancelación para solicitante y operaciones.
+    public void programarCancelacion(Reserva reserva) {
+        ReservaCorreo datos = datosDe(reserva);
+        var destinatarios = new java.util.LinkedHashSet<Usuario>();
+        usuarioRepository.findByCorreoInstitucional(datos.solicitanteCorreo())
+                .ifPresent(destinatarios::add);
+        destinatarios.addAll(usuariosOperativosSeguros(datos));
+        for (Usuario destinatario : destinatarios) {
+            if (puedeRecibirCorreoNoTransaccional(destinatario.getCorreoInstitucional())) {
+                colaOperativa.encolarCancelacion(reserva, destinatario);
+            }
+        }
+    }
+
     public void enviarConfirmacion(ReservaCorreo datos) {
         enviarConfirmacion(datos, destinatariosPersonales(datos), destinatariosOperativosSeguros(datos));
     }
@@ -171,6 +185,32 @@ public class ReservaCorreoService {
         }
         correoTransport.enviar(mensajeConfirmacionOperativa(datos, destinatario));
         log.info("Correo de reserva {} enviado a {} (cola)", datos.reservaId(), ocultar(destinatario));
+    }
+
+    public void enviarCancelacionEncolada(ReservaCorreo datos, String destinatario) throws Exception {
+        if (!puedeRecibirCorreoNoTransaccional(destinatario)) {
+            log.info("Correo de cancelación de reserva {} omitido por preferencia del usuario {}",
+                    datos.reservaId(), ocultar(destinatario));
+            return;
+        }
+        correoTransport.enviar(mensajeCancelacion(datos, destinatario));
+        log.info("Correo de cancelación de reserva {} enviado a {}",
+                datos.reservaId(), ocultar(destinatario));
+    }
+
+    private CorreoMensaje mensajeCancelacion(ReservaCorreo datos, String destinatario) {
+        String asunto = "Reserva cancelada: " + datos.espacioNombre() + " · " + FECHA.format(datos.inicio());
+        String introduccion = "La reserva fue cancelada correctamente.";
+        String texto = construirTexto(datos, introduccion);
+        String html = CorreoUbicatePlantilla.builder("Reserva cancelada")
+                .saludo(saludo(datos))
+                .introduccion(introduccion)
+                .detalle("Estos son los datos de la reserva cancelada:",
+                        "Información de la reserva", "Cancelada", detalleReserva(datos))
+                .nota("Importante", "La reserva ya no está activa. El espacio quedó disponible para otros usuarios.")
+                .boton("Ingresar a Ubícate", frontendUrl)
+                .render();
+        return CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html);
     }
 
     private void enviarConfirmacion(ReservaCorreo datos, Set<String> destinatarios,

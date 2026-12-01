@@ -92,6 +92,36 @@ public class EmailService {
         }
     }
 
+    public void sendPasswordResetEmail(String nombre, String correo, String token) {
+        if (correo == null || correo.isBlank()) return;
+        String nombreSeguro = nombre == null ? "" : nombre;
+        String enlace = frontendUrl.replaceAll("/+$", "") + "/#/recuperar?token="
+                + java.net.URLEncoder.encode(token, java.nio.charset.StandardCharsets.UTF_8);
+        Map<String, String> detalle = new LinkedHashMap<>();
+        detalle.put("Correo", correo);
+        detalle.put("Vigencia del enlace", "30 minutos");
+        String html = CorreoUbicatePlantilla.builder("Recupera tu contraseña")
+                .saludo("Hola " + nombreSeguro + ",")
+                .introduccion("Recibimos una solicitud para restablecer la contraseña de tu cuenta de Ubícate Univalle.")
+                .detalle("Estos son los datos de la solicitud:", "Información de la cuenta", "Seguridad", detalle)
+                .nota("Importante", "Este enlace es de un solo uso y expira en 30 minutos. "
+                        + "Si no solicitaste este cambio, ignora este mensaje y conserva tu contraseña actual.")
+                .boton("Restablecer mi contraseña", enlace)
+                .htmlExtra(CorreoUbicatePlantilla.enlaceAlternativo(enlace))
+                .render();
+        String texto = "Hola " + nombreSeguro + ",\n\n"
+                + "Recibimos una solicitud para restablecer la contraseña de tu cuenta de Ubícate Univalle.\n"
+                + "Abre este enlace para continuar: " + enlace + "\n"
+                + "El enlace vence en 30 minutos y solo puede usarse una vez.\n\n"
+                + "Si no solicitaste este cambio, ignora este mensaje.";
+        try {
+            correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
+                    correo, "Recupera tu contraseña de Ubícate", texto, html));
+        } catch (Exception e) {
+            log.warn("Fallo al enviar correo de recuperacion: {}", e.getClass().getSimpleName());
+        }
+    }
+
     private String buildHtmlContent(String nombre, String correo, String enlace) {
         Map<String, String> detalle = new LinkedHashMap<>();
         detalle.put("Correo", correo);

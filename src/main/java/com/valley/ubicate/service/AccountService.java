@@ -132,6 +132,78 @@ public class AccountService {
         return raw;
     }
     public String activationLink(String raw) { return frontend.replaceAll("/+$", "")+"/#/activar-cuenta?token="+java.net.URLEncoder.encode(raw,StandardCharsets.UTF_8); }
+
+    public record PasswordResetDispatch(Usuario usuario, String token) {}
+
+    //@juan david - prepara un enlace de recuperacion sin revelar si la cuenta existe.
+    @Transactional
+    public PasswordResetDispatch preparePasswordReset(String correo) {
+        correo = normalizar(correo);
+        if (correo.isBlank()) return null;
+        try {
+            validator.validar(correo);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        var u = users.findIdPorCorreo(correo).flatMap(users::findParaActualizar).orElse(null);
+        if (u == null || u.getEstadoUsuario() != EstadoUsuario.VERIFICADO) return null;
+
+        var now = LocalDateTime.now(clock);
+        var anterior = tokens.findFirstByUsuarioIdAndPropositoAndUsadoEnIsNullOrderByCreadoEnDesc(
+                u.getId(), PropositoToken.RECUPERACION_CONTRASENA);
+        if (anterior.isPresent() && anterior.get().getCreadoEn().plusSeconds(60).isAfter(now)) {
+            return null;
+        }
+
+        consumirProposito(u, PropositoToken.RECUPERACION_CONTRASENA);
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        String raw = HexFormat.of().formatHex(bytes);
+        tokens.save(TokenVerificacion.builder()
+                .usuario(u)
+                .tokenHash(hash(raw))
+                .proposito(PropositoToken.RECUPERACION_CONTRASENA)
+                .creadoEn(now)
+                .expiraEn(now.plusMinutes(30))
+                .build());
+        return new PasswordResetDispatch(u, raw);
+    }
+
+    //@juan david - consume el token de recuperacion y cierra las sesiones anteriores.
+    @Transactional
+    public CambioContrasenia resetPassword(String raw, String nueva) {
+        var u = owner(raw);
+        var t = u == null ? null : tokens.findByTokenHash(hash(raw)).orElse(null);
+        var now = LocalDateTime.now(clock);
+        if (t == null || t.getProposito() != PropositoToken.RECUPERACION_CONTRASENA
+                || t.getUsadoEn() != null || !t.getExpiraEn().isAfter(now)
+                || u.getEstadoUsuario() != EstadoUsuario.VERIFICADO) {
+            throw new BootstrapException(HttpStatus.BAD_REQUEST, "RESET_INVALID",
+                    "El enlace de recuperacion es invalido, vencio o ya fue utilizado.");
+        }
+        PasswordPolicy.validar(nueva);
+        if (encoder.matches(nueva, u.getContraseniaHash())) {
+            throw new IllegalArgumentException("La nueva contraseña debe ser diferente a la actual.");
+        }
+        u.setContraseniaHash(encoder.encode(nueva));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        users.save(u);
+        t.setUsadoEn(now);
+        tokens.save(t);
+        consumirProposito(u, PropositoToken.RECUPERACION_CONTRASENA);
+        return new CambioContrasenia(u.getNombre(), u.getCorreoInstitucional(), now);
+    }
+
+    private void consumirProposito(Usuario u, PropositoToken proposito) {
+        var now = LocalDateTime.now(clock);
+        for (var t : tokens.findByUsuarioIdAndUsadoEnIsNull(u.getId())) {
+            if (t.getProposito() == proposito) {
+                t.setUsadoEn(now);
+                tokens.save(t);
+            }
+        }
+    }
+
     @Transactional
     public void logout(String actor,String correo) {
         if (!normalizar(actor).equals(normalizar(correo)))

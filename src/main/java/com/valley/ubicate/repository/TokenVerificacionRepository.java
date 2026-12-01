@@ -14,5 +14,7 @@ public interface TokenVerificacionRepository extends JpaRepository<TokenVerifica
     Optional<Integer> findPropietario(@org.springframework.data.repository.query.Param("hash") String hash);
     java.util.List<TokenVerificacion> findByUsuarioIdAndUsadoEnIsNull(Integer usuarioId);
 
-
+    java.util.Optional<TokenVerificacion> findFirstByUsuarioIdAndPropositoAndUsadoEnIsNullOrderByCreadoEnDesc(
+            Integer usuarioId,
+            com.valley.ubicate.model.PropositoToken proposito);
 }

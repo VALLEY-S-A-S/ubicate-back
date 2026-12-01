@@ -64,6 +64,29 @@ public class NotificacionReservaService {
                 reservaId, reserva.getSolicitante().getId(), tipoEvento, LocalDateTime.now());
     }
 
+    // @juan david - administracion y logistica tambien reciben los cambios de reservas de su sede.
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void crearParaOperativos(Integer reservaId, String tipoEvento) {
+        if (reservaId == null || !EVENTOS.contains(tipoEvento)) {
+            return;
+        }
+        Reserva reserva = reservaRepository.findById(reservaId).orElse(null);
+        if (reserva == null || reserva.getEspacio() == null
+                || reserva.getEspacio().getSede() == null
+                || reserva.getSolicitante() == null) {
+            return;
+        }
+        Integer sedeId = reserva.getEspacio().getSede().getId();
+        Integer solicitanteId = reserva.getSolicitante().getId();
+        var destinatarios = usuarioRepository.findNotificables(
+                sedeId, RolesUsuario.REPORTES_ATENCION, solicitanteId);
+        LocalDateTime ahora = LocalDateTime.now();
+        for (Usuario destinatario : destinatarios) {
+            notificacionRepository.insertarSiNoExiste(
+                    reservaId, destinatario.getId(), tipoEvento, ahora);
+        }
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<NotificacionReservaResponse> listar(String correoUsuario,
             LocalDateTime desde, LocalDateTime hasta, String tipoEvento, Boolean leida,

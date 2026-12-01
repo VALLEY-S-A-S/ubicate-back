@@ -54,7 +54,7 @@ class PeriodoAcademicoServiceTest {
         LocalDate hoy = LocalDate.of(2026, 11, 4);
         PeriodoAcademico periodo = periodo("2026-2", "2026-08-01", "2026-12-15");
 
-        when(periodoAcademicoRepository.findVigentes(hoy)).thenReturn(List.of(periodo));
+        when(periodoAcademicoRepository.findFirstByActivoTrue()).thenReturn(java.util.Optional.of(periodo));
 
         assertThatCode(() -> periodoAcademicoService.validarFechaEnPeriodoActual(
                 LocalDate.of(2026, 12, 15), hoy))
@@ -66,7 +66,7 @@ class PeriodoAcademicoServiceTest {
         LocalDate hoy = LocalDate.of(2026, 11, 4);
         PeriodoAcademico periodo = periodo("2026-2", "2026-08-01", "2026-12-15");
 
-        when(periodoAcademicoRepository.findVigentes(hoy)).thenReturn(List.of(periodo));
+        when(periodoAcademicoRepository.findFirstByActivoTrue()).thenReturn(java.util.Optional.of(periodo));
 
         assertThatThrownBy(() -> periodoAcademicoService.validarFechaEnPeriodoActual(
                 LocalDate.of(2027, 1, 15), hoy))
@@ -78,7 +78,7 @@ class PeriodoAcademicoServiceTest {
     void validarFecha_sinPeriodo_lanza400() {
         LocalDate hoy = LocalDate.of(2027, 1, 10);
 
-        when(periodoAcademicoRepository.findVigentes(hoy)).thenReturn(List.of());
+        when(periodoAcademicoRepository.findFirstByActivoTrue()).thenReturn(java.util.Optional.empty());
 
         assertThatThrownBy(() -> periodoAcademicoService.validarFechaEnPeriodoActual(
                 LocalDate.of(2027, 1, 15), hoy))

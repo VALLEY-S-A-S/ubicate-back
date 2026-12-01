@@ -185,6 +185,22 @@ public class AuthService {
         emailService.sendPasswordChangedEmail(cambio.nombre(), cambio.correo(), cambio.fecha());
     }
 
+    //@juan david - respuesta generica para no revelar si el correo existe.
+    public void requestPasswordReset(String correoInstitucional) {
+        var dispatch = accounts.preparePasswordReset(correoInstitucional);
+        if (dispatch != null) {
+            emailService.sendPasswordResetEmail(
+                    dispatch.usuario().getNombre(),
+                    dispatch.usuario().getCorreoInstitucional(),
+                    dispatch.token());
+        }
+    }
+
+    public void resetPassword(String token, String nuevaContrasenia) {
+        var cambio = accounts.resetPassword(token, nuevaContrasenia);
+        emailService.sendPasswordChangedEmail(cambio.nombre(), cambio.correo(), cambio.fecha());
+    }
+
     // lady vidal - delega la actualizacion de la preferencia de notificaciones por correo
     public com.valley.ubicate.dto.PreferenciaNotificacionResponse actualizarPreferenciaNotificaciones(
             String actor, com.valley.ubicate.dto.PreferenciaNotificacionRequest request) {
