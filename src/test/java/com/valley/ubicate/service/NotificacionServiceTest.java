@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,8 @@ class NotificacionServiceTest {
         Usuario tecnico = Usuario.builder().id(3).nombre("Tecnico QA")
                 .correoInstitucional("tecnico.qa@correounivalle.edu.co").build();
         Reporte reporte = Reporte.builder().id(10).espacio(espacio).tipoAnomalia(tipo)
-                .reportadoPor(reportante).descripcion("Falta una silla").build();
+                .reportadoPor(reportante).descripcion("Falta una silla")
+                .creadoEn(LocalDateTime.of(2026, 11, 30, 19, 30)).build();
 
         when(usuarioRepository.findNotificables(1, RolesUsuario.REPORTES_ATENCION, 2))
                 .thenReturn(List.of(tecnico));
@@ -65,7 +67,8 @@ class NotificacionServiceTest {
         assertThat(mensaje.destinatario()).isEqualTo("tecnico.qa@correounivalle.edu.co");
         assertThat(mensaje.asunto()).contains("Nuevo reporte", "Daño de insumos", "Aula 102");
         assertThat(mensaje.html()).contains("Ubícate Univalle", "Nuevo reporte registrado",
-                "Carrera 31A N° 60-135", "Palmira, Valle del Cauca, Colombia");
+                "Carrera 31A N° 60-135", "Palmira, Valle del Cauca, Colombia", "30/11/2026 19:30");
+        assertThat(mensaje.texto()).contains("Fecha del reporte: 30/11/2026 19:30");
         assertThat(mensaje.incluirLogo()).isTrue();
         verify(notificacionRepository).saveAll(any());
     }

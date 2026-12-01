@@ -21,7 +21,7 @@ public class SmtpCorreoTransport implements CorreoTransport {
     }
 
     @Override
-    public void enviar(CorreoMensaje mensaje) throws Exception {
+    public synchronized void enviar(CorreoMensaje mensaje) throws Exception {
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
         if (fromName == null || fromName.isBlank()) {

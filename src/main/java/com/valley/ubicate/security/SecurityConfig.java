@@ -107,7 +107,9 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.POST, "/api/auth/activate", "/api/auth/activation-info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/bootstrap-status").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/resend-verification").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
+                                "/api/auth/resend-verification", "/api/auth/forgot-password",
+                                "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/verify", "/api/health").permitAll()
                         //@lady vidal - el horario de asignaciones es exclusivo del panel web de administracion,
                         //debe ir antes del permitAll de /api/espacios/** para que no quede publico
@@ -162,7 +164,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/tipos-espacio", "/api/tipos-espacio/**").permitAll()
                         .requestMatchers("/api/bloques", "/api/bloques/**").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/pisos", "/api/pisos/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/periodos-academicos", "/api/periodos-academicos/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/periodos-academicos/actual").permitAll()
+                        .requestMatchers("/api/periodos-academicos", "/api/periodos-academicos/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         // HU-33: reportes propios, atencion por sede y catalogo de anomalias.
                         .requestMatchers(HttpMethod.GET, "/api/tipos-anomalia", "/api/tipos-anomalia/**")
                         .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))

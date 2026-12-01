@@ -122,8 +122,10 @@ class ReservaCorreoServiceTest {
         assertThat(mensajes).containsOnlyKeys(SOLICITANTE, EXTERNO, ADMIN, LOGISTICA);
 
         CorreoMensaje personal = mensajes.get(SOLICITANTE);
-        assertThat(personal.asunto()).contains("Reserva confirmada")
+        assertThat(personal.asunto()).contains("Reserva confirmada", "16/11/2026")
                 .doesNotContain("Nueva reserva");
+        assertThat(personal.texto()).contains("Fecha: 16/11/2026", "Hora: 10:00 - 11:00");
+        assertThat(personal.html()).contains("16/11/2026", "10:00 - 11:00");
         assertThat(personal.texto()).contains("Tu reserva quedó confirmada");
         assertThat(personal.html())
                 .contains("Información de la reserva")
@@ -147,6 +149,27 @@ class ReservaCorreoServiceTest {
     }
 
     @Test
+    void cancelacion_encolaSolicitanteYOperativos() {
+        when(usuarioRepository.findNotificables(eq(1), anyCollection(), eq(10)))
+                .thenReturn(List.of(usuario(20, ADMIN), usuario(21, LOGISTICA)));
+        when(usuarioRepository.findByCorreoInstitucional(SOLICITANTE))
+                .thenReturn(Optional.of(usuario(10, SOLICITANTE)));
+        Reserva reserva = Reserva.builder()
+                .id(15)
+                .solicitante(usuario(10, SOLICITANTE))
+                .espacio(espacio())
+                .inicio(LocalDateTime.of(2026, 11, 16, 10, 0))
+                .fin(LocalDateTime.of(2026, 11, 16, 11, 0))
+                .descripcionEvento("Clase de prueba")
+                .build();
+
+        service.programarCancelacion(reserva);
+
+        verify(colaOperativa, times(3)).encolarCancelacion(eq(reserva), any(Usuario.class));
+        verifyNoInteractions(correoTransport);
+    }
+
+    @Test
     void recordatorio_separaPersonalYOperativo() throws Exception {
         when(usuarioRepository.findNotificables(eq(1), anyCollection(), eq(10)))
                 .thenReturn(List.of(usuario(20, ADMIN), usuario(21, LOGISTICA)));
@@ -163,7 +186,8 @@ class ReservaCorreoServiceTest {
         CorreoMensaje personal = mensajes.get(SOLICITANTE);
         assertThat(personal.asunto()).contains("Recordatorio de reserva")
                 .doesNotContain("Apertura");
-        assertThat(personal.texto()).contains("Tu reserva comienza en 10 minutos");
+        assertThat(personal.texto()).contains("Tu reserva comienza en 10 minutos",
+                "Fecha: 16/11/2026", "Hora: 10:00 - 11:00");
 
         for (String operativo : List.of(EXTERNO, ADMIN, LOGISTICA)) {
             CorreoMensaje mensaje = mensajes.get(operativo);

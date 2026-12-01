@@ -19,4 +19,5 @@ public class PeriodoAcademicoResponse {
     private String nombre;
     private LocalDate fechaInicio;
     private LocalDate fechaFin;
+    private boolean activo;
 }

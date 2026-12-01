@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 public class ReservaMailQueueService {
 
     public static final String TIPO = "RESERVA_OPERATIVA";
+    public static final String TIPO_CANCELACION = "RESERVA_CANCELACION";
     public static final Duration ESPERA_INICIAL = Duration.ofSeconds(7);
     private static final int MAX_INTENTOS = 3;
 
@@ -39,7 +40,8 @@ public class ReservaMailQueueService {
             Integer reservaId,
             Integer destinatarioId,
             String destinatarioCorreo,
-            UUID intentoId) {
+            UUID intentoId,
+            String tipo) {
     }
 
     // Se crea ya vencida tras una espera corta: el worker la toma en su
@@ -51,6 +53,21 @@ public class ReservaMailQueueService {
                 .destinatario(destinatario)
                 .reserva(reserva)
                 .tipo(TIPO)
+                .estado("PENDIENTE")
+                .procesamientoAsync(true)
+                .intentos(0)
+                .creadoEn(LocalDateTime.now())
+                .proximoIntentoEn(LocalDateTime.now().plus(ESPERA_INICIAL))
+                .build();
+        mails.save(tarea);
+    }
+
+    @Transactional
+    public void encolarCancelacion(Reserva reserva, Usuario destinatario) {
+        var tarea = EnvioCorreo.builder()
+                .destinatario(destinatario)
+                .reserva(reserva)
+                .tipo(TIPO_CANCELACION)
                 .estado("PENDIENTE")
                 .procesamientoAsync(true)
                 .intentos(0)
@@ -80,7 +97,9 @@ public class ReservaMailQueueService {
             return Optional.empty();
         }
         var reserva = mails.findReservaId(id).flatMap(reservas::findById).orElse(null);
-        if (reserva == null || !"CONFIRMADA".equalsIgnoreCase(reserva.getEstado())) {
+        boolean cancelacion = TIPO_CANCELACION.equals(mail.getTipo());
+        String estadoEsperado = cancelacion ? "CANCELADA" : "CONFIRMADA";
+        if (reserva == null || !estadoEsperado.equalsIgnoreCase(reserva.getEstado())) {
             cancelar(mail);
             return Optional.empty();
         }
@@ -94,11 +113,12 @@ public class ReservaMailQueueService {
         mail.setError(null);
         mails.saveAndFlush(mail);
         return Optional.of(new ReservaMailDispatch(id, reserva.getId(), destinatario.getId(),
-                destinatario.getCorreoInstitucional(), intento));
+                destinatario.getCorreoInstitucional(), intento, mail.getTipo()));
     }
 
     private boolean elegible(EnvioCorreo mail, LocalDateTime now) {
-        if (mail == null || !mail.isProcesamientoAsync() || !TIPO.equals(mail.getTipo())) {
+        if (mail == null || !mail.isProcesamientoAsync()
+                || (!TIPO.equals(mail.getTipo()) && !TIPO_CANCELACION.equals(mail.getTipo()))) {
             return false;
         }
         return ("PENDIENTE".equals(mail.getEstado()) && mail.getProximoIntentoEn() != null
@@ -108,7 +128,8 @@ public class ReservaMailQueueService {
     }
 
     private boolean vigente(EnvioCorreo mail, ReservaMailDispatch dispatch) {
-        return mail != null && mail.isProcesamientoAsync() && TIPO.equals(mail.getTipo())
+        return mail != null && mail.isProcesamientoAsync()
+                && (TIPO.equals(mail.getTipo()) || TIPO_CANCELACION.equals(mail.getTipo()))
                 && "ENVIANDO".equals(mail.getEstado())
                 && Objects.equals(mail.getIntentoId(), dispatch.intentoId())
                 && mail.getReserva() != null && Objects.equals(mail.getReserva().getId(), dispatch.reservaId())

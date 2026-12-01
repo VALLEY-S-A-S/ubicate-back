@@ -180,6 +180,7 @@ public class ReservaService {
         aseoNotificacionService.cancelarOcupacionReserva(cancelada.getId());
         reservaMailQueueService.cancelarPendientesPorReserva(cancelada.getId());
         registrarEvento(cancelada, solicitante, "CANCELADA", Map.<String, Object>of("estado", "CONFIRMADA"));
+        reservaCorreoService.programarCancelacion(cancelada);
         programarNotificacion(cancelada.getId(), NotificacionReservaService.CANCELACION);
         return toDto(cancelada);
     }
@@ -246,6 +247,14 @@ public class ReservaService {
         } catch (RuntimeException e) {
             log.warn("No se pudo crear la notificacion {} de la reserva {}: {}",
                     tipoEvento, reservaId, e.getClass().getSimpleName());
+        }
+        if (!NotificacionReservaService.RECORDATORIO.equals(tipoEvento)) {
+            try {
+                notificacionReservaService.crearParaOperativos(reservaId, tipoEvento);
+            } catch (RuntimeException e) {
+                log.warn("No se pudo crear la notificacion operativa {} de la reserva {}: {}",
+                        tipoEvento, reservaId, e.getClass().getSimpleName());
+            }
         }
     }
 

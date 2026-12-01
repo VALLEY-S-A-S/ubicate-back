@@ -78,6 +78,24 @@ public class AuthController {
         return ResponseEntity.ok(Map.of("message", "Contraseña actualizada correctamente."));
     }
 
+    //@juan david - solicitud de recuperacion con respuesta generica.
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(
+            @Valid @RequestBody com.valley.ubicate.dto.ForgotPasswordRequest request) {
+        authService.requestPasswordReset(request.getCorreoInstitucional());
+        return ResponseEntity.ok(Map.of("message",
+                "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña."));
+    }
+
+    //@juan david - consume el token de un solo uso y actualiza la contraseña.
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(
+            @Valid @RequestBody com.valley.ubicate.dto.ResetPasswordRequest request) {
+        authService.resetPassword(request.getToken(), request.getContraseniaNueva());
+        return ResponseEntity.ok(Map.of("message",
+                "Contraseña actualizada correctamente. Ya puedes iniciar sesión."));
+    }
+
     @GetMapping("/bootstrap-status")
     public ResponseEntity<Map<String, Boolean>> bootstrapStatus() {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")

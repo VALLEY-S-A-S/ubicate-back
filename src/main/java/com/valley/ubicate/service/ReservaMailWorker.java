@@ -59,7 +59,11 @@ public class ReservaMailWorker {
                 primero = false;
                 boolean enviado;
                 try {
-                    correos.enviarOperativoEncolado(datos, dispatch.destinatarioCorreo());
+                    if (ReservaMailQueueService.TIPO_CANCELACION.equals(dispatch.tipo())) {
+                        correos.enviarCancelacionEncolada(datos, dispatch.destinatarioCorreo());
+                    } else {
+                        correos.enviarOperativoEncolado(datos, dispatch.destinatarioCorreo());
+                    }
                     enviado = true;
                 } catch (Exception e) {
                     enviado = false;

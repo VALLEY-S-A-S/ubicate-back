@@ -2,17 +2,22 @@ package com.valley.ubicate.service;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 import java.util.Optional;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.valley.ubicate.dto.PeriodoAcademicoRequest;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 import com.valley.ubicate.model.PeriodoAcademico;
 import com.valley.ubicate.repository.PeriodoAcademicoRepository;
 
-// @juan david - resuelve y valida el periodo academico vigente.
+// @juan david - resuelve, valida y administra los periodos academicos.
 @Service
 public class PeriodoAcademicoService {
 
@@ -24,10 +29,11 @@ public class PeriodoAcademicoService {
         this.periodoAcademicoRepository = periodoAcademicoRepository;
     }
 
-    // @juan david - obtiene el periodo vigente usando la fecha actual del servidor.
+    // @juan david - el periodo actual es el unico marcado como activo.
     @Transactional(readOnly = true)
     public PeriodoAcademico obtenerActual() {
-        return obtenerActual(LocalDate.now());
+        return periodoAcademicoRepository.findFirstByActivoTrue()
+                .orElseThrow(() -> new RecursoNoEncontradoException("No hay un periodo académico activo"));
     }
 
     // @juan david - obtiene el periodo vigente para una fecha, util en pruebas.
@@ -39,16 +45,16 @@ public class PeriodoAcademicoService {
 
     //consultas públicas: sin periodo activo se responde vacío en vez de 404.
     @Transactional(readOnly = true)
-    public java.util.Optional<PeriodoAcademico> vigente() {
-        return vigente(LocalDate.now());
+    public Optional<PeriodoAcademico> vigente() {
+        return periodoAcademicoRepository.findFirstByActivoTrue();
     }
 
     //@esteban moreno
     //consulta el periodo vigente con una fecha de referencia, para que el
-    //horario personal resuelva "hoy" con la zona de Bogota y no con la del
-    //servidor; sin periodo para esa fecha devuelve vacio
+    //horario personal resuelva "hoy" con la zona de Bogotá y no con la del
+    //servidor; sin periodo para esa fecha devuelve vacío
     @Transactional(readOnly = true)
-    public java.util.Optional<PeriodoAcademico> vigente(LocalDate fecha) {
+    public Optional<PeriodoAcademico> vigente(LocalDate fecha) {
         return buscar(fecha);
     }
 
@@ -59,7 +65,7 @@ public class PeriodoAcademicoService {
 
     // @juan david - valida una fecha contra el periodo vigente de una fecha de referencia.
     void validarFechaEnPeriodoActual(LocalDate fecha, LocalDate hoy) {
-        PeriodoAcademico periodo = buscar(hoy)
+        PeriodoAcademico periodo = periodoAcademicoRepository.findFirstByActivoTrue()
                 .orElseThrow(() -> new SolicitudReservaInvalidaException("fecha",
                         "No hay un periodo académico activo"));
 
@@ -70,6 +76,119 @@ public class PeriodoAcademicoService {
                             + periodo.getFechaInicio().format(FORMATO_FECHA) + " - "
                             + periodo.getFechaFin().format(FORMATO_FECHA) + ")");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<PeriodoAcademico> listar() {
+        return periodoAcademicoRepository.findAllByOrderByFechaInicioDesc();
+    }
+
+    @Transactional
+    public PeriodoAcademico crear(PeriodoAcademicoRequest request) {
+        validar(request, null, false);
+        return periodoAcademicoRepository.save(PeriodoAcademico.builder()
+                .nombre(request.getNombre().trim())
+                .fechaInicio(request.getFechaInicio())
+                .fechaFin(request.getFechaFin())
+                .activo(false)
+                .build());
+    }
+
+    @Transactional
+    public PeriodoAcademico editar(Integer id, PeriodoAcademicoRequest request) {
+        PeriodoAcademico periodo = buscarPorId(id);
+        validar(request, id, periodo.isActivo());
+        periodo.setNombre(request.getNombre().trim());
+        periodo.setFechaInicio(request.getFechaInicio());
+        periodo.setFechaFin(request.getFechaFin());
+        return periodoAcademicoRepository.save(periodo);
+    }
+
+    @Transactional
+    public PeriodoAcademico activar(Integer id) {
+        PeriodoAcademico objetivo = buscarPorId(id);
+        for (PeriodoAcademico periodo : periodoAcademicoRepository.findAll()) {
+            if (periodo.isActivo() && !periodo.getId().equals(objetivo.getId())) {
+                periodo.setActivo(false);
+                periodoAcademicoRepository.save(periodo);
+            }
+        }
+        objetivo.setActivo(true);
+        return periodoAcademicoRepository.save(objetivo);
+    }
+
+    @Transactional
+    public void eliminar(Integer id) {
+        PeriodoAcademico periodo = buscarPorId(id);
+        if (periodo.isActivo()) {
+            throw new SolicitudReservaInvalidaException("id",
+                    "No se puede eliminar el periodo académico activo.");
+        }
+        periodoAcademicoRepository.delete(periodo);
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void generarPeriodosAlIniciar() {
+        generarPeriodosAnuales();
+    }
+
+    // @juan david - genera los periodos del año actual y siguiente sin activarlos.
+    @Scheduled(cron = "0 0 3 1 12 ?", zone = "America/Bogota")
+    @Transactional
+    public void generarPeriodosAnuales() {
+        int anio = LocalDate.now().getYear();
+        generarSiNoExiste(anio + "-1", LocalDate.of(anio, 2, 1), LocalDate.of(anio, 6, 30));
+        generarSiNoExiste(anio + "-2", LocalDate.of(anio, 8, 1), LocalDate.of(anio, 12, 15));
+        int siguiente = anio + 1;
+        generarSiNoExiste(siguiente + "-1", LocalDate.of(siguiente, 2, 1), LocalDate.of(siguiente, 6, 30));
+        generarSiNoExiste(siguiente + "-2", LocalDate.of(siguiente, 8, 1), LocalDate.of(siguiente, 12, 15));
+    }
+
+    private void generarSiNoExiste(String nombre, LocalDate inicio, LocalDate fin) {
+        if (periodoAcademicoRepository.findByNombreIgnoreCase(nombre).isPresent()) return;
+        periodoAcademicoRepository.save(PeriodoAcademico.builder()
+                .nombre(nombre)
+                .fechaInicio(inicio)
+                .fechaFin(fin)
+                .activo(false)
+                .build());
+    }
+
+    private void validar(PeriodoAcademicoRequest request, Integer id, boolean esActivo) {
+        if (request.getNombre() == null || request.getNombre().isBlank()) {
+            throw new SolicitudReservaInvalidaException("nombre", "El nombre es obligatorio.");
+        }
+        if (request.getFechaInicio() == null || request.getFechaFin() == null) {
+            throw new SolicitudReservaInvalidaException("fechaInicio", "Las fechas son obligatorias.");
+        }
+        if (!request.getFechaFin().isAfter(request.getFechaInicio())) {
+            throw new SolicitudReservaInvalidaException("fechaFin",
+                    "La fecha de fin debe ser posterior a la fecha de inicio.");
+        }
+        LocalDate hoy = LocalDate.now();
+        if (request.getFechaInicio().isBefore(hoy)
+                && (!esActivo || !request.getFechaInicio().equals(buscarPorId(id).getFechaInicio()))) {
+            throw new SolicitudReservaInvalidaException("fechaInicio",
+                    "La fecha de inicio de un periodo nuevo no puede ser anterior a hoy.");
+        }
+        periodoAcademicoRepository.findByNombreIgnoreCase(request.getNombre().trim())
+                .filter(periodo -> !periodo.getId().equals(id))
+                .ifPresent(periodo -> {
+                    throw new SolicitudReservaInvalidaException("nombre",
+                            "Ya existe un periodo académico con ese nombre.");
+                });
+        int idBusqueda = id == null ? -1 : id;
+        if (!periodoAcademicoRepository.findSolapados(
+                idBusqueda, request.getFechaInicio(), request.getFechaFin()).isEmpty()) {
+            throw new SolicitudReservaInvalidaException("fechaInicio",
+                    "El periodo se cruza con otro periodo académico.");
+        }
+    }
+
+    private PeriodoAcademico buscarPorId(Integer id) {
+        return periodoAcademicoRepository.findById(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Periodo académico no encontrado"));
     }
 
     // @juan david - busca el primer periodo que contiene la fecha indicada.
