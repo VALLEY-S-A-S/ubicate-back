@@ -161,5 +161,20 @@ public class AccountService {
         return new CambioContrasenia(u.getNombre(), u.getCorreoInstitucional(), LocalDateTime.now(clock));
     }
 
+    // lady vidal - actualiza la preferencia del usuario para recibir notificaciones por correo no transaccionales
+    @Transactional
+    public com.valley.ubicate.dto.PreferenciaNotificacionResponse actualizarPreferenciaNotificaciones(
+            String actor, Boolean notificacionesActivas) {
+        if (notificacionesActivas == null) {
+            throw new IllegalArgumentException("La preferencia de notificaciones es obligatoria.");
+        }
+        var usuario = users.findIdPorCorreo(normalizar(actor))
+                .flatMap(users::findParaActualizar)
+                .orElseThrow(com.valley.ubicate.exception.InvalidCredentialsException::new);
+        usuario.setNotificacionesActivas(notificacionesActivas);
+        users.save(usuario);
+        return new com.valley.ubicate.dto.PreferenciaNotificacionResponse(usuario.getNotificacionesActivas());
+    }
+
     public record CambioContrasenia(String nombre, String correo, LocalDateTime fecha) {}
 }

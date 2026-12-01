@@ -92,8 +92,12 @@ public class ReservaCorreoService {
         // el proveedor SMTP no los rechace por velocidad.
         Set<String> personales = destinatariosPersonales(datos);
         List<Usuario> operativos = usuariosOperativosSeguros(datos);
-        Set<String> directos = correosOperativosDirectos(datos, operativos);
-        for (Usuario operativo : operativos) {
+        // lady vidal - evita encolar correos operativos para usuarios que desactivaron notificaciones por correo
+        List<Usuario> operativosNotificables = operativos.stream()
+                .filter(usuario -> !Boolean.FALSE.equals(usuario.getNotificacionesActivas()))
+                .toList();
+        Set<String> directos = correosOperativosDirectos(datos, operativosNotificables);
+        for (Usuario operativo : operativosNotificables) {
             colaOperativa.encolarOperativa(reserva, operativo);
         }
         log.info("Reserva {}: destinatarios de confirmacion personales={} operativosEnCola={} operativosDirectos={}",
@@ -132,7 +136,8 @@ public class ReservaCorreoService {
     }
 
     private void enviarConfirmacionPersonal(ReservaCorreo datos, Set<String> destinatarios) {
-        enviarConfirmacion(datos, destinatarios,
+        // lady vidal - filtra correos personales de reserva segun la preferencia del usuario
+        enviarConfirmacion(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
                 "Reserva confirmada",
                 "Tu reserva quedó confirmada.",
                 saludo(datos),
@@ -141,7 +146,8 @@ public class ReservaCorreoService {
 
     private void enviarConfirmacionOperativa(ReservaCorreo datos, Set<String> destinatarios) {
         String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
-        enviarConfirmacion(datos, destinatarios,
+        // lady vidal - filtra correos operativos directos segun la preferencia del usuario
+        enviarConfirmacion(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
                 "Nueva reserva registrada",
                 "Se registró una nueva reserva para " + espacio + ".",
                 "Hola,",
@@ -158,6 +164,11 @@ public class ReservaCorreoService {
     }
 
     public void enviarOperativoEncolado(ReservaCorreo datos, String destinatario) throws Exception {
+        // lady vidal - evita enviar correos operativos encolados cuando el usuario desactivo notificaciones por correo
+        if (!puedeRecibirCorreoNoTransaccional(destinatario)) {
+            log.info("Correo de reserva {} omitido por preferencia del usuario {} (cola)", datos.reservaId(), ocultar(destinatario));
+            return;
+        }
         correoTransport.enviar(mensajeConfirmacionOperativa(datos, destinatario));
         log.info("Correo de reserva {} enviado a {} (cola)", datos.reservaId(), ocultar(destinatario));
     }
@@ -217,14 +228,18 @@ public class ReservaCorreoService {
     private void enviarPersonal(ReservaCorreo datos) {
         Set<String> destinatarios = new LinkedHashSet<>();
         agregarCorreo(destinatarios, datos.solicitanteCorreo());
-        enviar(datos, destinatarios, "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.",
+        // lady vidal - filtra recordatorios personales segun la preferencia del usuario
+        enviar(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
+                "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.",
                 saludo(datos), "Recordatorio",
                 "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
     }
 
     private void enviarOperativo(ReservaCorreo datos) {
         String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
-        enviar(datos, destinatariosOperativos(datos), "Apertura de espacio en 10 minutos",
+        // lady vidal - filtra recordatorios operativos segun la preferencia del usuario
+        enviar(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatariosOperativos(datos)),
+                "Apertura de espacio en 10 minutos",
                 "La reserva de " + espacio + " comienza en 10 minutos. Prepara la apertura del espacio.",
                 "Hola,", "Apertura",
                 "Ten presente esta reserva para la preparación y apertura del espacio.");
@@ -472,6 +487,32 @@ public class ReservaCorreoService {
                 .map(String::trim)
                 .filter(valor -> !valor.isEmpty())
                 .toList();
+    }
+
+    // lady vidal - verifica si un correo puede recibir notificaciones no transaccionales
+    private boolean puedeRecibirCorreoNoTransaccional(String correo) {
+        if (correo == null || correo.isBlank()) {
+            return false;
+        }
+        return usuarioRepository.findByCorreoInstitucional(correo)
+                .map(usuario -> !Boolean.FALSE.equals(usuario.getNotificacionesActivas()))
+                .orElse(true);
+    }
+
+    // lady vidal - filtra destinatarios segun su preferencia de notificaciones por correo
+    private Set<String> filtrarDestinatariosPorPreferencia(Integer reservaId, Set<String> destinatarios) {
+        if (destinatarios == null || destinatarios.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> filtrados = new LinkedHashSet<>();
+        for (String correo : destinatarios) {
+            if (puedeRecibirCorreoNoTransaccional(correo)) {
+                filtrados.add(correo);
+            } else {
+                log.info("Correo de reserva {} omitido por preferencia del usuario {}", reservaId, ocultar(correo));
+            }
+        }
+        return filtrados;
     }
 
     public record ReservaCorreo(

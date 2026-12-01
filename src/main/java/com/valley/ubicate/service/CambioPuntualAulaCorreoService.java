@@ -29,16 +29,27 @@ public class CambioPuntualAulaCorreoService {
 
     private final CorreoTransport transporte;
     private final String frontendUrl;
+    private final com.valley.ubicate.repository.UsuarioRepository usuarioRepository;
 
     public CambioPuntualAulaCorreoService(CorreoTransport transporte,
-            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl,
+            com.valley.ubicate.repository.UsuarioRepository usuarioRepository) {
         this.transporte = transporte;
         this.frontendUrl = frontendUrl;
+        this.usuarioRepository = usuarioRepository;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void confirmar(CambioAulaCorreoEvent evento) {
         try {
+            // lady vidal - omite correo de cambio puntual si el docente desactivo notificaciones por correo
+            if (!puedeRecibirCorreoNoTransaccional(evento.correoDocente())) {
+                log.info("Correo de {} de salón omitido por preferencia del usuario {}. docente={}, franja={}, fecha={}",
+                        evento.cambio().tipoEvento(), ocultar(evento.correoDocente()),
+                        evento.correoDocente(), evento.cambio().franjaId(),
+                        evento.cambio().fechaClase());
+                return;
+            }
             transporte.enviar(mensaje(evento));
             log.info("Correo de {} de salón enviado a {}. docente={}, franja={}, fecha={}",
                     evento.cambio().tipoEvento(), ocultar(evento.correoDocente()),
@@ -106,5 +117,15 @@ public class CambioPuntualAulaCorreoService {
         }
         int arroba = correo.indexOf('@');
         return correo.charAt(0) + "***" + correo.substring(arroba);
+    }
+
+    // lady vidal - consulta la preferencia del docente para correos no transaccionales
+    private boolean puedeRecibirCorreoNoTransaccional(String correo) {
+        if (correo == null || correo.isBlank()) {
+            return false;
+        }
+        return usuarioRepository.findByCorreoInstitucional(correo)
+                .map(usuario -> !Boolean.FALSE.equals(usuario.getNotificacionesActivas()))
+                .orElse(true);
     }
 }

@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -49,6 +50,15 @@ public class AuthController {
     public ResponseEntity<com.valley.ubicate.dto.PerfilResponse> me(java.security.Principal principal) {
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
                 .body(authService.me(principal.getName()));
+    }
+
+    // lady vidal - endpoint para que el usuario active o desactive notificaciones por correo
+    @PatchMapping("/me/preferencias-notificaciones")
+    public ResponseEntity<com.valley.ubicate.dto.PreferenciaNotificacionResponse> actualizarPreferenciaNotificaciones(
+            @Valid @RequestBody com.valley.ubicate.dto.PreferenciaNotificacionRequest request,
+            java.security.Principal principal) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(authService.actualizarPreferenciaNotificaciones(principal.getName(), request));
     }
 
     //@santiago montenegro

@@ -95,6 +95,10 @@ public class NotificacionService {
     private void enviarCorreo(NotificacionReporte notificacion) {
         try {
             Usuario destinatario = notificacion.getDestinatario();
+            // lady vidal - respeta la preferencia del usuario para no enviar correos no transaccionales
+            if (Boolean.FALSE.equals(destinatario.getNotificacionesActivas())) {
+                return;
+            }
             Reporte reporte = notificacion.getReporte();
             Espacio espacio = reporte.getEspacio();
             String ubicacion = ubicacion(espacio);

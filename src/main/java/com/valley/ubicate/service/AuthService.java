@@ -165,12 +165,17 @@ public class AuthService {
         var usuario = usuarioRepository.findByCorreoInstitucional(AccountService.normalizar(actor))
                 .orElseThrow(InvalidCredentialsException::new);
         if (!RolesUsuario.habilitado(usuario)) throw new InvalidCredentialsException();
+        // lady vidal - expone la preferencia de notificaciones por correo en el perfil
+        Boolean notificacionesActivas = usuario.getNotificacionesActivas() == null
+                ? Boolean.TRUE
+                : usuario.getNotificacionesActivas();
         return new com.valley.ubicate.dto.PerfilResponse(usuario.getId(), usuario.getNombre(),
                 usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
                 usuario.getSede() == null ? null : usuario.getSede().getId(),
                 usuario.getSede() == null ? null : usuario.getSede().getNombre(),
                 usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(),
-                usuario.getCedulaOCodigo(), usuario.getCargo(), usuario.getDocumentoIdentidad());
+                usuario.getCedulaOCodigo(), usuario.getCargo(), usuario.getDocumentoIdentidad(),
+                notificacionesActivas);
     }
 
     public void logout(String actor, String correo) { accounts.logout(actor, correo); }
@@ -178,6 +183,12 @@ public class AuthService {
     public void changePassword(String actor, com.valley.ubicate.dto.ChangePasswordRequest request) {
         var cambio = accounts.changePassword(actor, request.getContraseniaActual(), request.getContraseniaNueva());
         emailService.sendPasswordChangedEmail(cambio.nombre(), cambio.correo(), cambio.fecha());
+    }
+
+    // lady vidal - delega la actualizacion de la preferencia de notificaciones por correo
+    public com.valley.ubicate.dto.PreferenciaNotificacionResponse actualizarPreferenciaNotificaciones(
+            String actor, com.valley.ubicate.dto.PreferenciaNotificacionRequest request) {
+        return accounts.actualizarPreferenciaNotificaciones(actor, request.getNotificacionesActivas());
     }
 
     public void register(RegisterRequest request, String bootstrapKey) {
