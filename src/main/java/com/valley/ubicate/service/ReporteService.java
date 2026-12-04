@@ -24,14 +24,15 @@ import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.EvidenciaReporte;
 import com.valley.ubicate.model.Reporte;
 import com.valley.ubicate.model.TipoAnomalia;
+import com.valley.ubicate.model.UnidadElemento;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.ElementoCatalogoRepository;
 import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.EvidenciaReporteRepository;
-import com.valley.ubicate.repository.InventarioEspacioRepository;
 import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.ReporteRepository;
 import com.valley.ubicate.repository.TipoAnomaliaRepository;
+import com.valley.ubicate.repository.UnidadElementoRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.RolesUsuario;
 
@@ -50,7 +51,7 @@ public class ReporteService {
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
     private final MatriculaRepository matriculaRepository;
-    private final InventarioEspacioRepository inventarioRepository;
+    private final UnidadElementoRepository unidadRepository;
     private final ElementoCatalogoRepository elementoRepository;
     private final NotificacionService notificacionService;
     private final CloudinaryEvidenciaStorage evidenciaStorage;
@@ -61,7 +62,7 @@ public class ReporteService {
             EspacioRepository espacioRepository,
             UsuarioRepository usuarioRepository,
             MatriculaRepository matriculaRepository,
-            InventarioEspacioRepository inventarioRepository,
+            UnidadElementoRepository unidadRepository,
             ElementoCatalogoRepository elementoRepository,
             NotificacionService notificacionService,
             CloudinaryEvidenciaStorage evidenciaStorage) {
@@ -71,7 +72,7 @@ public class ReporteService {
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
         this.matriculaRepository = matriculaRepository;
-        this.inventarioRepository = inventarioRepository;
+        this.unidadRepository = unidadRepository;
         this.elementoRepository = elementoRepository;
         this.notificacionService = notificacionService;
         this.evidenciaStorage = evidenciaStorage;
@@ -166,7 +167,7 @@ public class ReporteService {
         if (elementoId == null) {
             throw new IllegalArgumentException("Selecciona el elemento del inventario.");
         }
-        if (inventarioRepository.findOne(espacio.getId(), elementoId).isEmpty()) {
+        if (!unidadRepository.existsByEspacioIdAndElementoIdAndActivoTrue(espacio.getId(), elementoId)) {
             throw new IllegalArgumentException("El elemento no pertenece al inventario del espacio.");
         }
         return elementoRepository.findById(elementoId)
@@ -260,6 +261,30 @@ public class ReporteService {
         Reporte completado = reporteRepository.saveAndFlush(reporte);
         notificacionService.marcarLeidasPorReporte(completado.getId());
         return toResponse(completado);
+    }
+
+    @Transactional
+    // Asigna (o quita, si unidadId es null) la unidad fisica que atiende el reporte.
+    public ReporteResponse asignarUnidad(Integer id, Integer unidadId, String correoUsuario) {
+        Usuario usuario = buscarUsuario(correoUsuario);
+        validarRol(usuario, RolesUsuario.REPORTES_COMPLETAR);
+        Reporte reporte = reporteRepository.findDetallePorId(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Reporte no encontrado"));
+        validarMismaSede(reporte, usuario);
+
+        if (unidadId == null) {
+            reporte.setUnidad(null);
+        } else {
+            UnidadElemento unidad = unidadRepository.findById(unidadId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Unidad no encontrada"));
+            if (reporte.getEspacio() == null || unidad.getEspacio() == null
+                    || !unidad.getEspacio().getId().equals(reporte.getEspacio().getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "La unidad no pertenece al espacio del reporte.");
+            }
+            reporte.setUnidad(unidad);
+        }
+        return toResponse(reporteRepository.saveAndFlush(reporte));
     }
 
     @Transactional(readOnly = true)
@@ -411,6 +436,8 @@ public class ReporteService {
                 .tipoAnomaliaNombre(reporte.getTipoAnomalia().getNombre())
                 .elementoId(reporte.getElemento() == null ? null : reporte.getElemento().getId())
                 .elementoNombre(reporte.getElementoNombre())
+                .unidadId(reporte.getUnidad() == null ? null : reporte.getUnidad().getId())
+                .unidadCodigo(reporte.getUnidad() == null ? null : reporte.getUnidad().getCodigo())
                 .descripcion(reporte.getDescripcion())
                 .estado(reporte.getEstado())
                 .creadoEn(reporte.getCreadoEn())

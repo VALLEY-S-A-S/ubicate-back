@@ -1,7 +1,8 @@
 package com.valley.ubicate.dto;
 
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -13,13 +14,13 @@ import lombok.Setter;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class InventarioAgregarRequest {
+public class UnidadElementoCrearRequest {
+
+    @NotBlank(message = "El código es obligatorio")
+    @Size(max = 100, message = "El código no puede superar los 100 caracteres")
+    private String codigo;
 
     @NotNull(message = "El elemento es obligatorio")
     private Integer elementoId;
-
-    @NotNull(message = "La cantidad es obligatoria")
-    @Min(value = 1, message = "La cantidad debe ser mayor que 0")
-    private Integer cantidad;
 
 }

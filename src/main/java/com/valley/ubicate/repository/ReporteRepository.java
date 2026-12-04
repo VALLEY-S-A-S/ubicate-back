@@ -30,12 +30,12 @@ public interface ReporteRepository extends JpaRepository<Reporte, Integer> {
             """;
 
     @EntityGraph(attributePaths = {"espacio", "espacio.sede", "espacio.piso", "espacio.piso.bloque",
-            "tipoAnomalia", "elemento", "reportadoPor", "completadoPor"})
+            "tipoAnomalia", "elemento", "unidad", "reportadoPor", "completadoPor"})
     @Query(DETALLE + " WHERE r.reportadoPor.id = :usuarioId ORDER BY r.creadoEn DESC")
     List<Reporte> findMisReportes(@Param("usuarioId") Integer usuarioId);
 
     @EntityGraph(attributePaths = {"espacio", "espacio.sede", "espacio.piso", "espacio.piso.bloque",
-            "tipoAnomalia", "elemento", "reportadoPor", "completadoPor"})
+            "tipoAnomalia", "elemento", "unidad", "reportadoPor", "completadoPor"})
     @Query(DETALLE + """
              WHERE e.sede.id = :sedeId AND r.estado = 'PENDIENTE'
             ORDER BY r.creadoEn ASC
@@ -43,7 +43,7 @@ public interface ReporteRepository extends JpaRepository<Reporte, Integer> {
     List<Reporte> findPendientesPorSede(@Param("sedeId") Integer sedeId);
 
     @EntityGraph(attributePaths = {"espacio", "espacio.sede", "espacio.piso", "espacio.piso.bloque",
-            "tipoAnomalia", "elemento", "reportadoPor", "reportadoPor.rol", "completadoPor"})
+            "tipoAnomalia", "elemento", "unidad", "reportadoPor", "reportadoPor.rol", "completadoPor"})
     @Query("""
             SELECT r FROM Reporte r
             JOIN r.espacio e
@@ -87,7 +87,7 @@ public interface ReporteRepository extends JpaRepository<Reporte, Integer> {
             Pageable pageable);
 
     @EntityGraph(attributePaths = {"espacio", "espacio.sede", "espacio.piso", "espacio.piso.bloque",
-            "tipoAnomalia", "elemento", "reportadoPor", "reportadoPor.rol", "completadoPor", "completadoPor.rol"})
+            "tipoAnomalia", "elemento", "unidad", "reportadoPor", "reportadoPor.rol", "completadoPor", "completadoPor.rol"})
     @Query(DETALLE + " WHERE r.id = :id")
     Optional<Reporte> findDetallePorId(@Param("id") Integer id);
 }

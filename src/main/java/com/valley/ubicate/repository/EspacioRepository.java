@@ -86,4 +86,7 @@ public interface EspacioRepository extends JpaRepository<Espacio, Integer> {
     java.util.Optional<Espacio> findBySedeIdAndCodigo(Integer sedeId, String codigo);
 
     boolean existsBySedeIdAndCodigoAndIdNot(Integer sedeId, String codigo, Integer id);
+
+    @Query("SELECT e FROM Espacio e WHERE lower(e.codigo) IN :codigos")
+    List<Espacio> buscarPorCodigos(@Param("codigos") Collection<String> codigos);
 }

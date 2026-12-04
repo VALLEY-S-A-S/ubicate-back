@@ -29,6 +29,8 @@ public class ReporteResponse {
     private String tipoAnomaliaNombre;
     private Integer elementoId;
     private String elementoNombre;
+    private Integer unidadId;
+    private String unidadCodigo;
     private String descripcion;
     private String estado;
     private LocalDateTime creadoEn;
