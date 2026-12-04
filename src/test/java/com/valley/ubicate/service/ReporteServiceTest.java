@@ -33,14 +33,15 @@ import com.valley.ubicate.model.Rol;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TipoAnomalia;
 import com.valley.ubicate.model.TipoEspacio;
+import com.valley.ubicate.model.UnidadElemento;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.ElementoCatalogoRepository;
 import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.EvidenciaReporteRepository;
-import com.valley.ubicate.repository.InventarioEspacioRepository;
 import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.ReporteRepository;
 import com.valley.ubicate.repository.TipoAnomaliaRepository;
+import com.valley.ubicate.repository.UnidadElementoRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -58,7 +59,7 @@ class ReporteServiceTest {
     @Mock private EspacioRepository espacioRepository;
     @Mock private UsuarioRepository usuarioRepository;
     @Mock private MatriculaRepository matriculaRepository;
-    @Mock private InventarioEspacioRepository inventarioRepository;
+    @Mock private UnidadElementoRepository unidadRepository;
     @Mock private ElementoCatalogoRepository elementoRepository;
     @Mock private NotificacionService notificacionService;
     @Mock private CloudinaryEvidenciaStorage evidenciaStorage;
@@ -246,6 +247,74 @@ class ReporteServiceTest {
         assertThat(response.getEstado()).isEqualTo("COMPLETADO");
         assertThat(response.getCompletadoPorNombre()).isEqualTo("Administrador");
         verify(notificacionService).marcarLeidasPorReporte(1);
+    }
+
+    @Test
+    void adminAsignaUnidadDelMismoEspacio() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Usuario estudiante = usuario(3, "ESTUDIANTE", sede, ESTUDIANTE, "2026001");
+        Reporte reporte = reporte(estudiante, null, sede, DANO);
+        UnidadElemento unidad = unidad(5, "A-101-PC-01", reporte.getEspacio());
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(unidadRepository.findById(5)).thenReturn(Optional.of(unidad));
+        when(reporteRepository.saveAndFlush(reporte)).thenReturn(reporte);
+
+        ReporteResponse response = reporteService.asignarUnidad(1, 5, ADMIN);
+
+        assertThat(response.getUnidadId()).isEqualTo(5);
+        assertThat(response.getUnidadCodigo()).isEqualTo("A-101-PC-01");
+        assertThat(reporte.getUnidad()).isSameAs(unidad);
+    }
+
+    @Test
+    void adminNoAsignaUnidadDeOtroEspacio() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Usuario estudiante = usuario(3, "ESTUDIANTE", sede, ESTUDIANTE, "2026001");
+        Reporte reporte = reporte(estudiante, null, sede, DANO);
+        Espacio otroEspacio = Espacio.builder()
+                .id(99)
+                .sede(sede)
+                .codigo("B-202")
+                .nombre("Aula 202")
+                .build();
+        UnidadElemento unidad = unidad(6, "B-202-PC-01", otroEspacio);
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(unidadRepository.findById(6)).thenReturn(Optional.of(unidad));
+
+        assertThatThrownBy(() -> reporteService.asignarUnidad(1, 6, ADMIN))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(409));
+        assertThat(reporte.getUnidad()).isNull();
+        verify(reporteRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void adminQuitaUnidadConNull() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Usuario estudiante = usuario(3, "ESTUDIANTE", sede, ESTUDIANTE, "2026001");
+        Reporte reporte = reporte(estudiante, null, sede, DANO);
+        reporte.setUnidad(unidad(5, "A-101-PC-01", reporte.getEspacio()));
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(reporteRepository.saveAndFlush(reporte)).thenReturn(reporte);
+
+        ReporteResponse response = reporteService.asignarUnidad(1, null, ADMIN);
+
+        assertThat(response.getUnidadId()).isNull();
+        assertThat(response.getUnidadCodigo()).isNull();
+        assertThat(reporte.getUnidad()).isNull();
+    }
+
+    private UnidadElemento unidad(int id, String codigo, Espacio espacio) {
+        return UnidadElemento.builder().id(id).codigo(codigo).espacio(espacio).build();
     }
 
     private Sede sede(int id) {

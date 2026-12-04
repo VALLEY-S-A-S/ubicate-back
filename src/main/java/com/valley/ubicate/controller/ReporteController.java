@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.valley.ubicate.dto.PageResponse;
+import com.valley.ubicate.dto.ReporteAsignarUnidadRequest;
 import com.valley.ubicate.dto.ReporteRequest;
 import com.valley.ubicate.dto.ReporteResponse;
 import com.valley.ubicate.service.EvidenciaDescargable;
@@ -103,6 +105,13 @@ public class ReporteController {
     // Marca como completado un reporte pendiente de la misma sede.
     public ResponseEntity<ReporteResponse> completar(@PathVariable Integer id, Authentication authentication) {
         return ResponseEntity.ok(reporteService.completar(id, authentication.getName()));
+    }
+
+    @PatchMapping("/{id}/unidad")
+    // Asigna o quita la unidad fisica que atiende el reporte.
+    public ResponseEntity<ReporteResponse> asignarUnidad(@PathVariable Integer id,
+            @RequestBody ReporteAsignarUnidadRequest request, Authentication authentication) {
+        return ResponseEntity.ok(reporteService.asignarUnidad(id, request.getUnidadId(), authentication.getName()));
     }
 
     @GetMapping("/{id}/evidencia")

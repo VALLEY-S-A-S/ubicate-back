@@ -152,6 +152,9 @@ public class SecurityConfig {
 
                         .requestMatchers("/api/catalogo", "/api/catalogo/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers("/api/unidades", "/api/unidades/**",
+                                "/api/espacios/*/unidades", "/api/espacios/*/unidades/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/espacios/*/inventario")
                         .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
                         .requestMatchers("/api/espacios/*/inventario", "/api/espacios/*/inventario/**")
@@ -176,7 +179,7 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes/pendientes")
                         .hasAnyRole(RolesUsuario.REPORTES_PENDIENTES.toArray(String[]::new))
-                        .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar")
+                        .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar", "/api/reportes/*/unidad")
                         .hasAnyRole(RolesUsuario.REPORTES_COMPLETAR.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia", "/api/reportes/*/evidencias/*")
                         .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))

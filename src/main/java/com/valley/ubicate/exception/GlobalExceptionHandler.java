@@ -103,6 +103,11 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.CONFLICT, Map.of("codigo", e.getMessage()), e.getMessage());
     }
 
+    @ExceptionHandler(UnidadCodigoDuplicadoException.class)
+    public ResponseEntity<Map<String, Object>> handleUnidadCodigoDuplicado(UnidadCodigoDuplicadoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("codigo", e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(SolicitudEspacioInvalidaException.class)
     public ResponseEntity<Map<String, Object>> handleSolicitudEspacioInvalida(SolicitudEspacioInvalidaException e) {
         return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
