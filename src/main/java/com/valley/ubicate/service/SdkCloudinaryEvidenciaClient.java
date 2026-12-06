@@ -115,17 +115,29 @@ public class SdkCloudinaryEvidenciaClient implements CloudinaryEvidenciaClient {
     }
 
     @Override
-    public void eliminar(String publicId) {
+    public boolean eliminar(String publicId) {
         if (!StringUtils.hasText(publicId)) {
-            return;
+            return false;
         }
         try {
-            requerir().uploader().destroy(publicId, ObjectUtils.asMap(
+            Map<?, ?> resultado = requerir().uploader().destroy(publicId, ObjectUtils.asMap(
                     "resource_type", RESOURCE_TYPE,
                     "type", DELIVERY_TYPE,
                     "invalidate", true));
+            if (resultado == null || resultado.containsKey("error")) {
+                log.warn("Cloudinary no confirmo el borrado de la evidencia {}: {}",
+                        publicId, resultado);
+                return false;
+            }
+            String result = texto(resultado.get("result"));
+            if ("ok".equalsIgnoreCase(result) || "not found".equalsIgnoreCase(result)) {
+                return true;
+            }
+            log.warn("Cloudinary respondio '{}' al borrar la evidencia {}.", result, publicId);
+            return false;
         } catch (Exception e) {
             log.warn("No se pudo eliminar la evidencia {} de Cloudinary.", publicId, e);
+            return false;
         }
     }
 

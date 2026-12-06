@@ -259,7 +259,7 @@ public class NotificacionService {
                 .leidaEn(notificacion.getLeidaEn())
                 .completadoPorNombre(completadoPor == null ? null : completadoPor.getNombre())
                 .completadoEn(reporte.getCompletadoEn())
-                .tieneEvidencia(evidenciaRepository.existsByReporteId(reporte.getId()))
+                .tieneEvidencia(evidenciaRepository.existsByReporteIdAndExpiradaEnIsNull(reporte.getId()))
                 .build();
     }
 }

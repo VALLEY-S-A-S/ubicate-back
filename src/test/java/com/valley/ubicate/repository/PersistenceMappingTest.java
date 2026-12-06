@@ -36,6 +36,7 @@ class PersistenceMappingTest {
                 assertThat(repositories.getRepository(ImportacionUsuarioFilaRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(ImportacionUsuarioRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(ReporteRepository.class)).isNotNull();
+                assertThat(repositories.getRepository(EvidenciaReporteRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(CambioPuntualAulaRepository.class)).isNotNull();
                 assertThat(repositories.getRepository(FranjaAcademicaRepository.class)).isNotNull();
                 // HU-25: valida el JPQL de disponibilidad, doble bloqueo y
