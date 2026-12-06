@@ -1,8 +1,12 @@
 package com.valley.ubicate.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+
+import java.time.LocalDateTime;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -12,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.valley.ubicate.model.EvidenciaReporte;
 
@@ -75,8 +80,33 @@ class CloudinaryEvidenciaStorageTest {
 
     @Test
     void eliminaElRecursoRemoto() {
-        storage.eliminar("ubicate/reportes/evidencia");
+        when(cloudinary.eliminar("ubicate/reportes/evidencia")).thenReturn(true);
 
+        boolean borrada = storage.eliminar("ubicate/reportes/evidencia");
+
+        assertThat(borrada).isTrue();
         verify(cloudinary).eliminar("ubicate/reportes/evidencia");
+    }
+
+    @Test
+    void informaCuandoCloudinaryNoBorroElRecursoRemoto() {
+        when(cloudinary.eliminar("ubicate/reportes/evidencia")).thenReturn(false);
+
+        assertThat(storage.eliminar("ubicate/reportes/evidencia")).isFalse();
+    }
+
+    @Test
+    void noIntentaDescargarUnaEvidenciaExpirada() {
+        EvidenciaReporte evidencia = EvidenciaReporte.builder()
+                .publicId("ubicate/reportes/evidencia")
+                .formato("webp")
+                .tipoArchivo("image/webp")
+                .expiradaEn(LocalDateTime.of(2026, 12, 2, 0, 0))
+                .build();
+
+        assertThatThrownBy(() -> storage.cargar(evidencia))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(410));
+        verifyNoInteractions(cloudinary);
     }
 }

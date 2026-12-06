@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -21,12 +22,14 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.valley.ubicate.dto.EvidenciaReporteResponse;
 import com.valley.ubicate.dto.PageResponse;
 import com.valley.ubicate.dto.ReporteResponse;
 import com.valley.ubicate.enums.EstadoEspacio;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.model.Bloque;
 import com.valley.ubicate.model.Espacio;
+import com.valley.ubicate.model.EvidenciaReporte;
 import com.valley.ubicate.model.Piso;
 import com.valley.ubicate.model.Reporte;
 import com.valley.ubicate.model.Rol;
@@ -311,6 +314,130 @@ class ReporteServiceTest {
         assertThat(response.getUnidadId()).isNull();
         assertThat(response.getUnidadCodigo()).isNull();
         assertThat(reporte.getUnidad()).isNull();
+    }
+
+    @Test
+    void elDetalleConservaLasImagenesBorradasPeroIndicaCualesSiguenDisponibles() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Reporte reporte = reporte(admin, null, sede, ASEO);
+        EvidenciaReporte borrada = evidencia(10, LocalDateTime.of(2026, 12, 1, 0, 0));
+        EvidenciaReporte vigente = evidencia(11, null);
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(evidenciaRepository.findByReporteIdOrderByIdAsc(1))
+                .thenReturn(List.of(borrada, vigente));
+
+        ReporteResponse response = reporteService.obtener(1, ADMIN);
+
+        assertThat(response.isTieneEvidencia()).isTrue();
+        assertThat(response.getEvidencias())
+                .extracting(EvidenciaReporteResponse::disponible)
+                .containsExactly(false, true);
+    }
+
+    @Test
+    void elDetalleNoAnunciaEvidenciaCuandoTodasLasImagenesFueronBorradas() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Reporte reporte = reporte(admin, null, sede, ASEO);
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(evidenciaRepository.findByReporteIdOrderByIdAsc(1))
+                .thenReturn(List.of(evidencia(10, LocalDateTime.of(2026, 12, 1, 0, 0))));
+
+        ReporteResponse response = reporteService.obtener(1, ADMIN);
+
+        assertThat(response.isTieneEvidencia()).isFalse();
+        assertThat(response.getEvidencias())
+                .extracting(EvidenciaReporteResponse::disponible)
+                .containsExactly(false);
+    }
+
+    @Test
+    void elListadoNoAnunciaEvidenciaCuandoLaUnicaImagenYaFueBorrada() {
+        Sede sede = sede(1);
+        Usuario estudiante = usuario(3, "ESTUDIANTE", sede, ESTUDIANTE, "2026001");
+        Reporte reporte = reporte(estudiante, null, sede, ASEO);
+
+        when(usuarioRepository.findByCorreoInstitucional(ESTUDIANTE))
+                .thenReturn(Optional.of(estudiante));
+        when(reporteRepository.findMisReportes(3)).thenReturn(List.of(reporte));
+        when(evidenciaRepository.existsByReporteIdAndExpiradaEnIsNull(1)).thenReturn(false);
+
+        List<ReporteResponse> reportes = reporteService.listarMisReportes(ESTUDIANTE);
+
+        assertThat(reportes).hasSize(1);
+        assertThat(reportes.get(0).isTieneEvidencia()).isFalse();
+    }
+
+    @Test
+    void noEntregaLaPrimeraEvidenciaCuandoTodasLasImagenesFueronBorradas() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Reporte reporte = reporte(admin, null, sede, ASEO);
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(evidenciaRepository.findByReporteIdOrderByIdAsc(1))
+                .thenReturn(List.of(evidencia(10, LocalDateTime.of(2026, 12, 1, 0, 0))));
+
+        assertThatThrownBy(() -> reporteService.obtenerEvidencia(1, ADMIN))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(410));
+        verifyNoInteractions(evidenciaStorage);
+    }
+
+    @Test
+    void laPrimeraEvidenciaDisponibleSeEntregaAunqueLaAnteriorEsteBorrada() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Reporte reporte = reporte(admin, null, sede, ASEO);
+        EvidenciaReporte borrada = evidencia(10, LocalDateTime.of(2026, 12, 1, 0, 0));
+        EvidenciaReporte vigente = evidencia(11, null);
+        EvidenciaDescargable descargable = new EvidenciaDescargable(
+                new org.springframework.core.io.ByteArrayResource(new byte[]{1}),
+                "image/webp", "evidencia.webp");
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(evidenciaRepository.findByReporteIdOrderByIdAsc(1))
+                .thenReturn(List.of(borrada, vigente));
+        when(evidenciaStorage.cargar(vigente)).thenReturn(descargable);
+
+        assertThat(reporteService.obtenerEvidencia(1, ADMIN)).isSameAs(descargable);
+        verify(evidenciaStorage).cargar(vigente);
+        verify(evidenciaStorage, never()).cargar(borrada);
+    }
+
+    @Test
+    void unaEvidenciaConcretaExpiradaRespondeGone() {
+        Sede sede = sede(1);
+        Usuario admin = usuario(1, "ADMIN", sede, ADMIN, "ADM-1");
+        Reporte reporte = reporte(admin, null, sede, ASEO);
+
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN)).thenReturn(Optional.of(admin));
+        when(reporteRepository.findDetallePorId(1)).thenReturn(Optional.of(reporte));
+        when(evidenciaRepository.findByIdAndReporteId(10, 1))
+                .thenReturn(Optional.of(evidencia(10, LocalDateTime.of(2026, 12, 1, 0, 0))));
+
+        assertThatThrownBy(() -> reporteService.obtenerEvidencia(1, 10, ADMIN))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode().value()).isEqualTo(410));
+        verifyNoInteractions(evidenciaStorage);
+    }
+
+    private EvidenciaReporte evidencia(int id, LocalDateTime expiradaEn) {
+        return EvidenciaReporte.builder()
+                .id(id)
+                .publicId("ubicate/reportes/" + id)
+                .formato("webp")
+                .tipoArchivo("image/webp")
+                .creadoEn(LocalDateTime.of(2026, 12, 1, 8, 0))
+                .expiradaEn(expiradaEn)
+                .build();
     }
 
     private UnidadElemento unidad(int id, String codigo, Espacio espacio) {

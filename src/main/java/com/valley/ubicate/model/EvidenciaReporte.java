@@ -39,4 +39,8 @@ public class EvidenciaReporte {
 
     @Column(name = "creado_en", nullable = false)
     private LocalDateTime creadoEn;
+
+    // Nulo mientras la imagen siga disponible en Cloudinary.
+    @Column(name = "expirada_en")
+    private LocalDateTime expiradaEn;
 }

@@ -288,12 +288,17 @@ public class ReporteService {
     }
 
     @Transactional(readOnly = true)
-    // Devuelve la primera evidencia si el usuario puede consultar el reporte.
+    // Devuelve la primera evidencia disponible si el usuario puede consultar el reporte.
     public EvidenciaDescargable obtenerEvidencia(Integer id, String correoUsuario) {
         validarAccesoReporte(id, correoUsuario);
-        EvidenciaReporte evidencia = evidenciaRepository.findByReporteIdOrderByIdAsc(id).stream()
+        List<EvidenciaReporte> evidencias = evidenciaRepository.findByReporteIdOrderByIdAsc(id);
+        if (evidencias.isEmpty()) {
+            throw new RecursoNoEncontradoException("Evidencia no encontrada");
+        }
+        EvidenciaReporte evidencia = evidencias.stream()
+                .filter(this::disponible)
                 .findFirst()
-                .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
+                .orElseThrow(this::evidenciaExpirada);
         return evidenciaStorage.cargar(evidencia);
     }
 
@@ -303,7 +308,20 @@ public class ReporteService {
         validarAccesoReporte(id, correoUsuario);
         EvidenciaReporte evidencia = evidenciaRepository.findByIdAndReporteId(evidenciaId, id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
+        if (!disponible(evidencia)) {
+            throw evidenciaExpirada();
+        }
         return evidenciaStorage.cargar(evidencia);
+    }
+
+    // La imagen ya fue borrada de Cloudinary; el reporte sigue disponible.
+    private boolean disponible(EvidenciaReporte evidencia) {
+        return evidencia.getExpiradaEn() == null;
+    }
+
+    private ResponseStatusException evidenciaExpirada() {
+        return new ResponseStatusException(HttpStatus.GONE,
+                "La imagen de la evidencia ya no esta disponible.");
     }
 
     private void validarAccesoReporte(Integer id, String correoUsuario) {
@@ -448,17 +466,18 @@ public class ReporteService {
                 .completadoPorId(completadoPor == null ? null : completadoPor.getId())
                 .completadoPorNombre(completadoPor == null ? null : completadoPor.getNombre())
                 .completadoEn(reporte.getCompletadoEn())
-                .tieneEvidencia(evidenciaRepository.existsByReporteId(reporte.getId()))
+                .tieneEvidencia(evidenciaRepository.existsByReporteIdAndExpiradaEnIsNull(reporte.getId()))
                 .build();
     }
 
     private ReporteResponse toDetalleResponse(Reporte reporte, boolean incluirDatosPersonales) {
         ReporteResponse response = toResponse(reporte);
         List<EvidenciaReporte> evidencias = evidenciaRepository.findByReporteIdOrderByIdAsc(reporte.getId());
-        response.setTieneEvidencia(!evidencias.isEmpty());
+        response.setTieneEvidencia(evidencias.stream().anyMatch(this::disponible));
         response.setEvidencias(evidencias.stream()
                 .map(evidencia -> new EvidenciaReporteResponse(
-                        evidencia.getId(), evidencia.getTipoArchivo(), evidencia.getFormato()))
+                        evidencia.getId(), evidencia.getTipoArchivo(), evidencia.getFormato(),
+                        disponible(evidencia)))
                 .toList());
         if (!incluirDatosPersonales) {
             response.setReportadoPorId(null);
