@@ -98,7 +98,6 @@ public class CambioPuntualAulaCorreoService {
                         esCambio ? "Actualizado" : "Restaurado", detalle)
                 .nota("Vigencia", "El cambio aplica únicamente a esa fecha; la siguiente "
                         + "ocurrencia conserva el salón habitual.")
-                .boton("Ver mi horario", frontendUrl)
                 .render();
         return CorreoUbicatePlantilla.mensaje(evento.correoDocente(), asunto, texto, html);
     }

@@ -143,14 +143,11 @@ public class AuthController {
         <body style="margin: 0; padding: 0; background-color: #F4F6F9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh;">
             <div style="background-color: #FFFFFF; width: 90%%; max-width: 450px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center;">
                 <div style="background-color: %s; padding: 30px 20px;">
-                    <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; font-weight: 700;">Ubícate Univalle</h1>
+                    <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; font-weight: 700;">Ubícate</h1>
                 </div>
                 <div style="padding: 40px 30px;">
                     <h2 style="color: #333333; margin-top: 0; font-size: 20px;">%s</h2>
                     <p style="color: #666666; font-size: 15px; line-height: 1.6; margin-bottom: 0;">%s</p>
-                </div>
-                <div style="background-color: #FAFAFA; padding: 15px; border-top: 1px solid #EEEEEE; font-size: 12px; color: #999999;">
-                    © Universidad del Valle - Proyecto Ubícate
                 </div>
             </div>
         </body>
