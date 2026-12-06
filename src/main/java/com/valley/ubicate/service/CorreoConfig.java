@@ -19,7 +19,7 @@ public class CorreoConfig {
     @Bean
     public CorreoTransport correoTransport(JavaMailSender smtp,
             @Value("${app.mail.from:noreply@ubicate.com}") String from,
-            @Value("${app.mail.from-name:Ubícate Univalle}") String fromName,
+            @Value("${app.mail.from-name:Ubicate}") String fromName,
             @Value("${app.mail.mailtrap.token:}") String mailtrapToken,
             @Value("${app.mail.mailtrap.url:https://send.api.mailtrap.io/api/send}") String mailtrapUrl,
             @Value("${app.mail.send-delay-ms:0}") long sendDelayMs,

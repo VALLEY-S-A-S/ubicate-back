@@ -190,7 +190,6 @@ public class AseoNotificacionService {
                     .detalle("Estos son los datos del espacio:", "Información del espacio",
                             "Aseo", detalle)
                     .nota("¿Qué sigue?", "Por favor programa el aseo del espacio.")
-                    .boton("Ingresar a Ubícate", frontendUrl)
                     .render();
             correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     destinatario.getCorreoInstitucional(),

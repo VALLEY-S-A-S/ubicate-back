@@ -18,7 +18,7 @@ public class ActivationMailSender {
         if (TransactionSynchronizationManager.isActualTransactionActive())
             throw new IllegalStateException("El correo debe ejecutarse fuera de una transacción");
         String nombre = dispatch.nombre() == null ? "" : dispatch.nombre();
-        String texto = "Hola " + nombre + ",\n\nTu cuenta de Ubícate Univalle está lista. "
+        String texto = "Hola " + nombre + ",\n\nTu cuenta de Ubícate está lista. "
                 + "Define tu contraseña para activarla:\n" + dispatch.enlace()
                 + "\n\nEl enlace vence en 24 horas y solo puede utilizarse una vez. "
                 + "Si no reconoces esta cuenta, puedes ignorar este mensaje.";
@@ -27,7 +27,7 @@ public class ActivationMailSender {
         detalle.put("Vigencia del enlace", "24 horas");
         String html = CorreoUbicatePlantilla.builder("Activa tu cuenta")
                 .saludo("Hola " + nombre + ",")
-                .introduccion("Tu cuenta de Ubícate Univalle está lista. Define tu contraseña para activarla.")
+                .introduccion("Tu cuenta de Ubícate está lista. Define tu contraseña para activarla.")
                 .detalle("Estos son los datos de tu cuenta:", "Información de la cuenta", "Activación", detalle)
                 .nota("Importante", "El enlace vence en 24 horas y solo puede utilizarse una vez. "
                         + "Si no reconoces esta cuenta, puedes ignorar este mensaje.")
@@ -35,7 +35,7 @@ public class ActivationMailSender {
                 .render();
         transport.enviar(CorreoUbicatePlantilla.mensaje(
                 dispatch.correo(),
-                "Activa tu cuenta en Ubícate Univalle",
+                "Activa tu cuenta en Ubícate",
                 texto,
                 html));
     }
