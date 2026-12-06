@@ -130,9 +130,10 @@ class ReservaCorreoServiceTest {
         assertThat(personal.html())
                 .contains("Información de la reserva")
                 .contains("Aula 102")
-                .contains("Ingresar a Ubícate")
+                .contains("hazlo desde el aplicativo")
                 .contains("cid:logoUbicateReserva")
-                .doesNotContain("src=\"cid:logoUbicate\"");
+                .doesNotContain("src=\"cid:logoUbicate\"")
+                .doesNotContain("Ingresar a");
 
         for (String operativo : List.of(EXTERNO, ADMIN, LOGISTICA)) {
             CorreoMensaje mensaje = mensajes.get(operativo);

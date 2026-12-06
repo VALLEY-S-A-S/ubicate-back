@@ -66,9 +66,16 @@ class NotificacionServiceTest {
         CorreoMensaje mensaje = captor.getValue();
         assertThat(mensaje.destinatario()).isEqualTo("tecnico.qa@correounivalle.edu.co");
         assertThat(mensaje.asunto()).contains("Nuevo reporte", "Daño de insumos", "Aula 102");
-        assertThat(mensaje.html()).contains("Ubícate Univalle", "Nuevo reporte registrado",
-                "Carrera 31A N° 60-135", "Palmira, Valle del Cauca, Colombia", "30/11/2026 19:30");
-        assertThat(mensaje.texto()).contains("Fecha del reporte: 30/11/2026 19:30");
+        assertThat(mensaje.html()).contains("Ubícate", "Nuevo reporte registrado",
+                "30/11/2026 19:30", "revisa el aplicativo");
+        assertThat(mensaje.html())
+                .doesNotContain("Univalle")
+                .doesNotContain("Universidad del Valle")
+                .doesNotContain("Carrera 31A")
+                .doesNotContain("Palmira, Valle del Cauca")
+                .doesNotContain("Ingresar a");
+        assertThat(mensaje.texto()).contains("Fecha del reporte: 30/11/2026 19:30",
+                "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.");
         assertThat(mensaje.incluirLogo()).isTrue();
         verify(notificacionRepository).saveAll(any());
     }

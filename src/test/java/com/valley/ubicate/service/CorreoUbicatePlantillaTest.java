@@ -19,8 +19,8 @@ class CorreoUbicatePlantillaTest {
                 .saludo("Hola <script>alert(1)</script>,")
                 .introduccion("Se registró un reporte en Aula & Laboratorio.")
                 .detalle("Estos son los datos:", "Información del reporte", "Nuevo reporte", detalle)
-                .nota("¿Qué sigue?", "Ingresa a Ubícate Univalle para atenderlo.")
-                .boton("Ingresar a Ubícate", "http://localhost:5173/?a=1&b=2")
+                .nota("¿Qué sigue?", "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.")
+                .boton("Continuar", "http://localhost:5173/?a=1&b=2")
                 .htmlExtra(CorreoUbicatePlantilla.enlaceAlternativo("http://localhost:8080/verify?token=a&b=2"))
                 .render();
 
@@ -35,7 +35,12 @@ class CorreoUbicatePlantillaTest {
                 .contains("cid:logoUbicateReserva")
                 .contains("href=\"http://localhost:5173/?a=1&amp;b=2\"")
                 .contains("Si el botón no funciona")
-                .contains("http://localhost:8080/verify?token=a&amp;b=2");
+                .contains("http://localhost:8080/verify?token=a&amp;b=2")
+                .contains("Ubícate")
+                .doesNotContain("Ubícate Univalle")
+                .doesNotContain("Universidad del Valle")
+                .doesNotContain("Carrera 31A")
+                .doesNotContain("palmira.univalle.edu.co");
     }
 
     @Test

@@ -71,7 +71,8 @@ class EmailServiceTest {
                 .contains("Seguridad")
                 .contains("26/11/2026 14:30")
                 .contains("cid:logoUbicateReserva")
-                .contains("http://localhost:5173")
+                .doesNotContain("Ingresar a")
+                .doesNotContain("Universidad del Valle")
                 .contains("Si no realizaste este cambio");
         assertThat(mensaje.texto())
                 .contains("La contrase")

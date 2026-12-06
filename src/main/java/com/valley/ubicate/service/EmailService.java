@@ -45,7 +45,7 @@ public class EmailService {
             correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     usuario.getCorreoInstitucional(),
                     "Verifica tu cuenta en ubicate",
-                    "Verifica tu cuenta en Ubícate Univalle: " + enlace,
+                    "Verifica tu cuenta en Ubícate: " + enlace,
                     htmlContent));
             envio.setEstado("ENVIADO");
             envio.setEnviadoEn(LocalDateTime.now());
@@ -74,14 +74,13 @@ public class EmailService {
             detalle.put("Fecha del cambio", fechaTexto);
             String html = CorreoUbicatePlantilla.builder("Contraseña actualizada")
                     .saludo("Hola " + nombreSeguro + ",")
-                    .introduccion("La contraseña de tu cuenta de Ubícate Univalle fue actualizada correctamente.")
+                    .introduccion("La contraseña de tu cuenta de Ubícate fue actualizada correctamente.")
                     .detalle("Estos son los datos del cambio:", "Información de la cuenta", "Seguridad", detalle)
                     .nota("Importante", "Si no realizaste este cambio, contacta de inmediato al administrador "
-                            + "de Ubícate Univalle. No compartas tu contraseña con nadie.")
-                    .boton("Ingresar a Ubícate", frontendUrl)
+                            + "de Ubícate. No compartas tu contraseña con nadie.")
                     .render();
             String texto = "Hola " + nombreSeguro + ",\n\n"
-                    + "La contraseña de tu cuenta de Ubícate Univalle fue actualizada correctamente.\n"
+                    + "La contraseña de tu cuenta de Ubícate fue actualizada correctamente.\n"
                     + "Correo: " + correo + "\n"
                     + "Fecha del cambio: " + fechaTexto + "\n\n"
                     + "Si no realizaste este cambio, contacta de inmediato al administrador.";
@@ -102,7 +101,7 @@ public class EmailService {
         detalle.put("Vigencia del enlace", "30 minutos");
         String html = CorreoUbicatePlantilla.builder("Recupera tu contraseña")
                 .saludo("Hola " + nombreSeguro + ",")
-                .introduccion("Recibimos una solicitud para restablecer la contraseña de tu cuenta de Ubícate Univalle.")
+                .introduccion("Recibimos una solicitud para restablecer la contraseña de tu cuenta de Ubícate.")
                 .detalle("Estos son los datos de la solicitud:", "Información de la cuenta", "Seguridad", detalle)
                 .nota("Importante", "Este enlace es de un solo uso y expira en 30 minutos. "
                         + "Si no solicitaste este cambio, ignora este mensaje y conserva tu contraseña actual.")
@@ -110,7 +109,7 @@ public class EmailService {
                 .htmlExtra(CorreoUbicatePlantilla.enlaceAlternativo(enlace))
                 .render();
         String texto = "Hola " + nombreSeguro + ",\n\n"
-                + "Recibimos una solicitud para restablecer la contraseña de tu cuenta de Ubícate Univalle.\n"
+                + "Recibimos una solicitud para restablecer la contraseña de tu cuenta de Ubícate.\n"
                 + "Abre este enlace para continuar: " + enlace + "\n"
                 + "El enlace vence en 30 minutos y solo puede usarse una vez.\n\n"
                 + "Si no solicitaste este cambio, ignora este mensaje.";
@@ -128,7 +127,7 @@ public class EmailService {
         detalle.put("Vigencia del enlace", "24 horas");
         return CorreoUbicatePlantilla.builder("Verifica tu cuenta")
                 .saludo("Hola " + (nombre != null ? nombre : "") + ",")
-                .introduccion("Gracias por registrarte en Ubícate Univalle. Para activar y verificar tu cuenta, confirma tu correo electrónico.")
+                .introduccion("Gracias por registrarte en Ubícate. Para activar y verificar tu cuenta, confirma tu correo electrónico.")
                 .detalle("Estos son los datos de tu cuenta:", "Información de la cuenta", "Verificación", detalle)
                 .nota("Importante", "Este paso es necesario para garantizar la seguridad de tu cuenta y completar tu proceso de registro. "
                         + "El enlace expira en 24 horas. Si no solicitaste este registro, puedes ignorar este mensaje.")

@@ -155,7 +155,7 @@ public class ReservaCorreoService {
                 "Reserva confirmada",
                 "Tu reserva quedó confirmada.",
                 saludo(datos),
-                "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
+                "Si necesitas cancelar la reserva, hazlo desde el aplicativo Ubícate en tu teléfono móvil antes de la fecha programada.");
     }
 
     private void enviarConfirmacionOperativa(ReservaCorreo datos, Set<String> destinatarios) {
@@ -208,7 +208,6 @@ public class ReservaCorreoService {
                 .detalle("Estos son los datos de la reserva cancelada:",
                         "Información de la reserva", "Cancelada", detalleReserva(datos))
                 .nota("Importante", "La reserva ya no está activa. El espacio quedó disponible para otros usuarios.")
-                .boton("Ingresar a Ubícate", frontendUrl)
                 .render();
         return CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html);
     }
@@ -239,7 +238,6 @@ public class ReservaCorreoService {
                 .detalle("Estos son los datos registrados para la reserva:",
                         "Información de la reserva", "Confirmada", detalleReserva(datos))
                 .nota("¿Qué sigue?", nota)
-                .boton("Ingresar a Ubícate", frontendUrl)
                 .render();
         return CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html);
     }
@@ -272,7 +270,7 @@ public class ReservaCorreoService {
         enviar(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
                 "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.",
                 saludo(datos), "Recordatorio",
-                "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
+                "Si necesitas cancelar la reserva, hazlo desde el aplicativo Ubícate en tu teléfono móvil antes de la fecha programada.");
     }
 
     private void enviarOperativo(ReservaCorreo datos) {
@@ -316,7 +314,6 @@ public class ReservaCorreoService {
                 .detalle("Estos son los datos de la reserva:",
                         "Información de la reserva", etiqueta, detalleReserva(datos))
                 .nota("¿Qué sigue?", nota)
-                .boton("Ingresar a Ubícate", frontendUrl)
                 .render();
         for (String destinatario : destinatarios) {
             try {
@@ -477,8 +474,7 @@ public class ReservaCorreoService {
                 + "Fecha: " + FECHA.format(datos.inicio()) + "\n"
                 + "Hora: " + HORA.format(datos.inicio()) + " - " + HORA.format(datos.fin()) + "\n"
                 + "Solicitante: " + datos.solicitanteNombre() + "\n"
-                + "Descripción: " + (datos.descripcion() == null ? "Sin descripción" : datos.descripcion()) + "\n\n"
-                + "Ubícate Univalle";
+                + "Descripción: " + (datos.descripcion() == null ? "Sin descripción" : datos.descripcion()) + "\n";
     }
 
     private String ubicacion(ReservaCorreo datos) {

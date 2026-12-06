@@ -122,14 +122,13 @@ public class NotificacionService {
                     + "Fecha del reporte: " + (reporte.getCreadoEn() == null ? "-"
                             : FECHA_REPORTE.format(reporte.getCreadoEn())) + "\n"
                     + "Reportado por: " + reporte.getReportadoPor().getNombre() + "\n\n"
-                    + "Ingresa a Ubícate Univalle para atenderlo.";
+                    + "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.";
             String html = CorreoUbicatePlantilla.builder("Nuevo reporte registrado")
                     .saludo("Hola " + destinatario.getNombre() + ",")
                     .introduccion("Se registró un nuevo reporte en " + ubicacion + ".")
                     .detalle("Estos son los datos del reporte:", "Información del reporte",
                             "Nuevo reporte", detalle)
-                    .nota("¿Qué sigue?", "Ingresa a Ubícate Univalle para atenderlo.")
-                    .boton("Ingresar a Ubícate", frontendUrl)
+                    .nota("¿Qué sigue?", "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.")
                     .render();
             correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     destinatario.getCorreoInstitucional(), asunto, texto, html));
