@@ -28,7 +28,7 @@ jobs:
         run: chmod +x ./mvnw
 
       - name: Run tests
-        run: ./mvnw -Ppostgres-it verify
+        run: ./mvnw -B clean -Ppostgres-it verify
 
   push-sql:
     runs-on: ubuntu-latest

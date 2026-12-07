@@ -598,7 +598,7 @@ Requiere Docker accesible; ninguna IT de correo envía mensajes reales.
 
 ## Notificaciones móviles con Firebase
 
-Rama: `feature/firebase-notificaciones-back` (base `dev`). Requiere V36,
+Rama: `feature/firebase-notificaciones-back` (base `dev`). Requiere V37,
 `feature/firebase-notificaciones-movil` y un proyecto Firebase compartido con Android.
 Web no requiere cambios. Se conservan los correos y el historial REST.
 
@@ -652,7 +652,7 @@ propia y responde 204. Con push desactivado el PUT responde 503.
 Los nuevos GET `/api/notificaciones/{id}` y `/api/notificaciones/reservas/{id}`
 consultan avisos propios sin modificar su estado de lectura.
 
-V36 añade `dispositivo_push` y `envio_push`. Las notificaciones y su cola se guardan
+V37 añade `dispositivo_push` y `envio_push`. Las notificaciones y su cola se guardan
 en la transacción de negocio; un fallo Firebase no revierte reservas ni reportes.
 La cola entrega un mensaje de datos por vínculo activo, reclama tareas con
 `FOR UPDATE SKIP LOCKED`, recupera bloqueos vencidos en dos minutos y realiza hasta
@@ -675,9 +675,9 @@ de pruebas, comprobar segundo plano/Doze y abrir el aviso en Android.
 
 ### Continuación Firebase: validación antes de activar
 
-La migración push es V36. Antes de aplicarla, comprobar que `flyway_schema_history`
-no contenga una antigua V30 de Firebase; si aparece, reconciliar ese entorno antes
- de continuar. No modificar migraciones publicadas ni ejecutar `flyway repair` a ciegas.
+La migración push es V37. Antes de aplicarla, comprobar que `flyway_schema_history`
+no contenga una antigua V30 o V36 de Firebase; si aparece, reconciliar ese entorno
+antes de continuar. No modificar migraciones publicadas ni ejecutar `flyway repair` a ciegas.
 
 Backend y móvil deben utilizar el mismo proyecto Firebase. Mantener push deshabilitado
 hasta configurar ambos y comprobar recepción en un dispositivo. Las bandejas REST
@@ -693,3 +693,15 @@ además de permisos rechazados, token renovado, cambio de cuenta, sesión vencid
 logout sin conexión y aviso inexistente. No considerar la validación automática
 como prueba de entrega real. Para revertir el envío, desactivar `FIREBASE_PUSH_ENABLED`;
 la app configurada seguirá consultando las bandejas, sin activar respaldo periódico.
+
+### Colisión de numeración resuelta al actualizar dev
+
+`V36__evidencia_expiracion.sql` pertenece a dev y se conserva. Firebase utiliza
+`V37__firebase_push.sql`, con el mismo contenido SQL que su versión de feature
+anterior. CI comprueba que las versiones Flyway sean únicas antes de ejecutar IT.
+
+Antes de arrancar esta versión sobre una base existente, revisar
+`flyway_schema_history`. Si esa base ya aplicó la antigua V36 Firebase (como la
+base local de las pruebas manuales), necesita reconciliación específica; no basta
+renombrar el archivo y no se debe ejecutar repair o borrar historial a ciegas.
+Las pruebas automáticas usan bases temporales nuevas y no modifican esa base local.
