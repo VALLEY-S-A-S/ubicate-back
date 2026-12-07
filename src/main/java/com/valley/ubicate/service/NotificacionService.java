@@ -35,6 +35,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class NotificacionService {
+    private final com.valley.ubicate.push.PushQueue pushQueue;
 
     private static final String PENDIENTE = "PENDIENTE";
     private static final String COMPLETADO = "COMPLETADO";
@@ -51,7 +52,8 @@ public class NotificacionService {
             UsuarioRepository usuarioRepository,
             EvidenciaReporteRepository evidenciaRepository,
             CorreoTransport correoTransport,
-            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl, com.valley.ubicate.push.PushQueue pushQueue) {
+        this.pushQueue = pushQueue;
         this.notificacionRepository = notificacionRepository;
         this.usuarioRepository = usuarioRepository;
         this.evidenciaRepository = evidenciaRepository;
@@ -77,7 +79,8 @@ public class NotificacionService {
                         .build())
                 .toList();
         if (!notificaciones.isEmpty()) {
-            notificacionRepository.saveAll(notificaciones);
+            notificacionRepository.saveAllAndFlush(notificaciones);
+            notificaciones.forEach(n -> pushQueue.reporte(n.getId()));
             notificarPorCorreo(notificaciones);
         }
     }
@@ -183,6 +186,14 @@ public class NotificacionService {
         Usuario usuario = buscarUsuario(correoUsuario);
         validarRol(usuario);
         return notificacionRepository.countByDestinatarioIdAndLeidaEnIsNull(usuario.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public NotificacionReporteResponse obtener(Integer id, String correoUsuario) {
+        Usuario usuario = buscarUsuario(correoUsuario);
+        validarRol(usuario);
+        return toResponse(notificacionRepository.findByIdAndDestinatarioId(id, usuario.getId())
+            .orElseThrow(() -> new RecursoNoEncontradoException("Notificacion no encontrada")));
     }
 
     @Transactional

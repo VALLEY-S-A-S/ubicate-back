@@ -17,6 +17,7 @@
         <java.version>21</java.version>
     </properties>
     <dependencies>
+        <dependency><groupId>com.google.firebase</groupId><artifactId>firebase-admin</artifactId><version>9.4.3</version></dependency>
         <dependency>
             <groupId>org.apache.poi</groupId>
             <artifactId>poi-ooxml</artifactId>
