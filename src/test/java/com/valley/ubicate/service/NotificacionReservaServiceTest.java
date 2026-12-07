@@ -31,6 +31,8 @@ class NotificacionReservaServiceTest {
     @Mock private NotificacionReservaRepository notificacionRepository;
     @Mock private ReservaRepository reservaRepository;
     @Mock private UsuarioRepository usuarioRepository;
+    @Mock private com.valley.ubicate.push.PushQueue pushQueue;
+
     @InjectMocks private NotificacionReservaService service;
 
     @Test
@@ -43,6 +45,16 @@ class NotificacionReservaServiceTest {
 
         verify(notificacionRepository).insertarSiNoExiste(
                 eq(9), eq(7), eq(NotificacionReservaService.CREACION), any(LocalDateTime.class));
+    }
+
+    @Test
+    void encolaSoloCuandoSeInsertaElAviso() {
+        Usuario solicitante = Usuario.builder().id(7).build();
+        when(reservaRepository.findById(9)).thenReturn(Optional.of(Reserva.builder().id(9).solicitante(solicitante).build()));
+        when(notificacionRepository.insertarSiNoExiste(eq(9), eq(7), eq("CREACION"), any())).thenReturn(1, 0);
+        service.crearParaSolicitante(9, "CREACION");
+        service.crearParaSolicitante(9, "CREACION");
+        verify(pushQueue).reserva(9, "CREACION");
     }
 
     @Test

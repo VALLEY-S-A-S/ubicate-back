@@ -48,6 +48,11 @@ public class NotificacionReservaController {
                 notificacionService.contarNoLeidas(authentication.getName())));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<NotificacionReservaResponse> obtener(@PathVariable Integer id, Authentication authentication) {
+        return ResponseEntity.ok(notificacionService.obtener(id, authentication.getName()));
+    }
+
     @PatchMapping("/{id}/leer")
     public ResponseEntity<NotificacionReservaResponse> marcarLeida(@PathVariable Integer id,
             Authentication authentication) {

@@ -31,6 +31,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @Service
 public class NotificacionReservaService {
+    private final com.valley.ubicate.push.PushQueue pushQueue;
 
     public static final String CREACION = "CREACION";
     public static final String CANCELACION = "CANCELACION";
@@ -44,13 +45,14 @@ public class NotificacionReservaService {
 
     public NotificacionReservaService(NotificacionReservaRepository notificacionRepository,
             ReservaRepository reservaRepository,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository, com.valley.ubicate.push.PushQueue pushQueue) {
+        this.pushQueue = pushQueue;
         this.notificacionRepository = notificacionRepository;
         this.reservaRepository = reservaRepository;
         this.usuarioRepository = usuarioRepository;
     }
 
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void crearParaSolicitante(Integer reservaId, String tipoEvento) {
         if (reservaId == null || !EVENTOS.contains(tipoEvento)) {
             return;
@@ -60,12 +62,13 @@ public class NotificacionReservaService {
             log.warn("No se pudo crear notificacion de reserva {}: reserva o solicitante ausente", reservaId);
             return;
         }
-        notificacionRepository.insertarSiNoExiste(
+        int insertadas = notificacionRepository.insertarSiNoExiste(
                 reservaId, reserva.getSolicitante().getId(), tipoEvento, LocalDateTime.now());
+        if (insertadas > 0) pushQueue.reserva(reservaId, tipoEvento);
     }
 
     // @juan david - administracion y logistica tambien reciben los cambios de reservas de su sede.
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void crearParaOperativos(Integer reservaId, String tipoEvento) {
         if (reservaId == null || !EVENTOS.contains(tipoEvento)) {
             return;
@@ -107,6 +110,14 @@ public class NotificacionReservaService {
         Usuario usuario = buscarUsuario(correoUsuario);
         validarRol(usuario);
         return notificacionRepository.countByDestinatarioIdAndLeidaEnIsNull(usuario.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public NotificacionReservaResponse obtener(Integer id, String correoUsuario) {
+        Usuario usuario = buscarUsuario(correoUsuario);
+        validarRol(usuario);
+        return toResponse(notificacionRepository.findByIdAndDestinatarioId(id, usuario.getId())
+            .orElseThrow(() -> new RecursoNoEncontradoException("Notificacion no encontrada")));
     }
 
     @Transactional

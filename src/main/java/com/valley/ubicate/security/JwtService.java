@@ -83,6 +83,8 @@ public class JwtService {
 
     //@esteban moreno
     //parsea y verifica la firma del token, lanza excepcion si es invalido
+    public java.time.Instant extractExpiration(String token) { return parseClaims(token).getExpiration().toInstant(); }
+
     private Claims parseClaims(String token) {
         return Jwts.parser()
                 .verifyWith(key)

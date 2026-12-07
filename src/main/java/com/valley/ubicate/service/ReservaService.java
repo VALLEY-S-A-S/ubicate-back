@@ -231,32 +231,9 @@ public class ReservaService {
     }
 
     private void programarNotificacion(Integer reservaId, String tipoEvento) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    ejecutarNotificacion(reservaId, tipoEvento);
-                }
-            });
-            return;
-        }
-        ejecutarNotificacion(reservaId, tipoEvento);
-    }
-
-    private void ejecutarNotificacion(Integer reservaId, String tipoEvento) {
-        try {
-            notificacionReservaService.crearParaSolicitante(reservaId, tipoEvento);
-        } catch (RuntimeException e) {
-            log.warn("No se pudo crear la notificacion {} de la reserva {}: {}",
-                    tipoEvento, reservaId, e.getClass().getSimpleName());
-        }
+        notificacionReservaService.crearParaSolicitante(reservaId, tipoEvento);
         if (!NotificacionReservaService.RECORDATORIO.equals(tipoEvento)) {
-            try {
-                notificacionReservaService.crearParaOperativos(reservaId, tipoEvento);
-            } catch (RuntimeException e) {
-                log.warn("No se pudo crear la notificacion operativa {} de la reserva {}: {}",
-                        tipoEvento, reservaId, e.getClass().getSimpleName());
-            }
+            notificacionReservaService.crearParaOperativos(reservaId, tipoEvento);
         }
     }
 

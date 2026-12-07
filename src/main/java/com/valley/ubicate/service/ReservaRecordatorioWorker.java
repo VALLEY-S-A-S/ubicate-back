@@ -18,14 +18,14 @@ public class ReservaRecordatorioWorker {
 
     private final ReservaRepository reservaRepository;
     private final ReservaCorreoService reservaCorreoService;
-    private final NotificacionReservaService notificacionReservaService;
+    private final RecordatorioPreparacionService preparacion;
 
     public ReservaRecordatorioWorker(ReservaRepository reservaRepository,
             ReservaCorreoService reservaCorreoService,
-            NotificacionReservaService notificacionReservaService) {
+            RecordatorioPreparacionService preparacion) {
         this.reservaRepository = reservaRepository;
         this.reservaCorreoService = reservaCorreoService;
-        this.notificacionReservaService = notificacionReservaService;
+        this.preparacion = preparacion;
     }
 
     @Scheduled(fixedDelay = 60000, initialDelay = 60000)
@@ -33,25 +33,16 @@ public class ReservaRecordatorioWorker {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("El recordatorio debe ejecutarse fuera de una transacción");
         }
-        LocalDateTime ahora = LocalDateTime.now();
+        LocalDateTime ahora = LocalDateTime.now(java.time.ZoneId.of("America/Bogota"));
         List<Reserva> pendientes = reservaRepository.findRecordatoriosPendientes(ahora, ahora.plusMinutes(10));
         for (Reserva reserva : pendientes) {
             ReservaCorreoService.ReservaCorreo datos;
             try {
-                datos = reservaCorreoService.datosDe(reserva);
-                reserva.setRecordatorioEnviadoEn(ahora);
-                reservaRepository.saveAndFlush(reserva);
+                datos = preparacion.preparar(reserva.getId(), ahora);
+                if (datos == null) continue;
             } catch (Exception e) {
-                log.warn("Fallo al preparar recordatorio de reserva {}: {}", reserva.getId(),
-                        e.getClass().getSimpleName());
+                log.warn("Fallo al preparar recordatorio de reserva {}: {}", reserva.getId(), e.getClass().getSimpleName());
                 continue;
-            }
-            try {
-                notificacionReservaService.crearParaSolicitante(
-                        reserva.getId(), NotificacionReservaService.RECORDATORIO);
-            } catch (RuntimeException e) {
-                log.warn("No se pudo crear notificacion de recordatorio para reserva {}: {}",
-                        reserva.getId(), e.getClass().getSimpleName());
             }
             try {
                 reservaCorreoService.enviarRecordatorio(datos);
