@@ -32,7 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
     "spring.datasource.url=${TEST_DB_URL_B6:jdbc:tc:postgresql:18:///ubicate_b6}",
     "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.testcontainers.jdbc.ContainerDatabaseDriver}",
     "spring.datasource.username=${TEST_DB_USERNAME:test}", "spring.datasource.password=${TEST_DB_PASSWORD:test}",
-    "spring.flyway.clean-disabled=false",
+    "spring.flyway.clean-disabled=false", "test.db.reset=true",
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion", "app.bootstrap-key=bootstrap-b6-pruebas"})
 @Import(TestDatabaseResetConfig.class)
 @AutoConfigureMockMvc

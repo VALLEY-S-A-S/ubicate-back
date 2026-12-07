@@ -58,8 +58,8 @@ class PushFlowIT {
     @BeforeEach void fixture() {
         owner = user("push-owner@correounivalle.edu.co");
         int other = user("push-other@correounivalle.edu.co");
-        ownerToken = jwt.generateToken(users.findById(owner).orElseThrow());
-        otherToken = jwt.generateToken(users.findById(other).orElseThrow());
+        ownerToken = jwt.generateToken(users.findByCorreoInstitucional("push-owner@correounivalle.edu.co").orElseThrow());
+        otherToken = jwt.generateToken(users.findByCorreoInstitucional("push-other@correounivalle.edu.co").orElseThrow());
         reservation = jdbc.queryForObject("""
             INSERT INTO reserva(solicitante_id,espacio_id,inicio,fin,estado,creada_en)
             VALUES (?,(SELECT min(id) FROM espacio),(now() AT TIME ZONE 'America/Bogota')+interval '1 day',
