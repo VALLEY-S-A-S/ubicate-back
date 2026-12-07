@@ -84,9 +84,29 @@ public class DisponibilidadEspacioService {
      */
     public Set<Integer> ocupados(List<Integer> espacioIds, LocalDate fecha,
             LocalTime horaInicio, LocalTime horaFin, Integer franjaExcluida) {
+        Set<Integer> bloqueados = bloqueosNoAcademicos(espacioIds, fecha,
+                horaInicio, horaFin, franjaExcluida);
+        List<Integer> ids = normalizarIds(espacioIds);
+        if (ids.isEmpty() || fecha == null || horaInicio == null || horaFin == null) {
+            return bloqueados;
+        }
+
+        bloqueados.addAll(asignaciones.findEspaciosOcupadosPorClases(
+                ids, fecha, fecha.getDayOfWeek().getValue(), horaInicio, horaFin,
+                franjaExcluida));
+        return bloqueados;
+    }
+
+    /**
+     * Bloqueos duros del espacio: reservas activas y cambios puntuales
+     * vigentes, sin contar las clases. Es la comprobación que aplican la
+     * importación y la asignación administrativa del horario oficial: dos
+     * clases distintas pueden compartir espacio, día y franja.
+     */
+    public Set<Integer> bloqueosNoAcademicos(List<Integer> espacioIds, LocalDate fecha,
+            LocalTime horaInicio, LocalTime horaFin, Integer franjaExcluida) {
         Set<Integer> bloqueados = new HashSet<>();
-        List<Integer> ids = espacioIds == null ? List.of()
-                : espacioIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        List<Integer> ids = normalizarIds(espacioIds);
         if (ids.isEmpty() || fecha == null || horaInicio == null || horaFin == null) {
             return bloqueados;
         }
@@ -95,8 +115,6 @@ public class DisponibilidadEspacioService {
         LocalDateTime inicio = LocalDateTime.of(fecha, horaInicio);
         LocalDateTime fin = LocalDateTime.of(fecha, horaFin);
 
-        bloqueados.addAll(asignaciones.findEspaciosOcupadosPorClases(
-                ids, fecha, diaSemana, horaInicio, horaFin, franjaExcluida));
         bloqueados.addAll(reservas.findEspaciosOcupadosPorReserva(ids, inicio, fin));
 
         for (CambioPuntualAula evento : cambios.findCambiosVigentes(
@@ -110,6 +128,11 @@ public class DisponibilidadEspacioService {
             }
         }
         return bloqueados;
+    }
+
+    private static List<Integer> normalizarIds(List<Integer> espacioIds) {
+        return espacioIds == null ? List.of()
+                : espacioIds.stream().filter(Objects::nonNull).distinct().sorted().toList();
     }
 
     /** Lanza SALON_NO_DISPONIBLE si el salón está ocupado en ese rango. */

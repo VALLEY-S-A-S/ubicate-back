@@ -121,7 +121,6 @@ public class FranjaImportService {
         int sinSalon = 0;
         int virtuales = 0;
         List<Integer> colisiones = new ArrayList<>();
-        Map<Integer, List<Rango>> ocupadosEnArchivo = new HashMap<>();
         // franjas de cada grupo tocado por el archivo: sirven para reconciliar
         // al final qué franjas del grupo quedaron fuera y deben quedar inactivas
         Map<Integer, Set<String>> franjasVigentesEnArchivo = new LinkedHashMap<>();
@@ -191,19 +190,18 @@ public class FranjaImportService {
                 //consulta pública pueda indicar cómo llegar al salón.
                 var espacio = espacios.crearSiNoExiste(sede, salon, f.lugar());
                 if (!asignaciones.existsByFranjaId(franja.getId())) {
-                    boolean ocupado = colisionEnArchivo(ocupadosEnArchivo, espacio.getId(),
-                            f.diaSemana(), f.horaInicio(), f.horaFin());
-                    if (!ocupado) {
-                        //@HU-25 - colisión resuelta por el validador compartido
-                        LocalDate fechaReferencia = DisponibilidadEspacioService
-                                .proximaFechaConDia(LocalDate.now(), f.diaSemana());
-                        ocupado = !disponibilidad.ocupados(List.of(espacio.getId()),
-                                fechaReferencia, f.horaInicio(), f.horaFin()).isEmpty();
-                    }
-                    //el libro trae algunas aulas doblemente asignadas: la clase se
-                    //carga igual pero queda sin salón para que se resuelva después
-                    //en el panel de asignaciones, en vez de frenar toda la importación.
-                    if (ocupado) {
+                    //@HU-25 - el horario oficial admite solapamientos: dos clases
+                    //distintas pueden compartir espacio, día y franja. Solo las
+                    //reservas y los cambios puntuales bloquean la asignación.
+                    LocalDate fechaReferencia = DisponibilidadEspacioService
+                            .proximaFechaConDia(LocalDate.now(), f.diaSemana());
+                    var bloqueos = disponibilidad.bloqueosNoAcademicos(
+                            List.of(espacio.getId()), fechaReferencia,
+                            f.horaInicio(), f.horaFin(), null);
+                    //si el salón está tomado por una reserva o un cambio puntual
+                    //la clase se carga sin salón para resolverla después en el
+                    //panel de asignaciones, en vez de frenar toda la importación.
+                    if (!bloqueos.isEmpty()) {
                         sinSalon++;
                         colisiones.add(f.fila());
                         continue;
@@ -211,8 +209,6 @@ public class FranjaImportService {
                     asignaciones.save(AsignacionEspacio.builder()
                             .franja(franja).espacio(espacio).asignadoPor(admin)
                             .vigenteDesde(periodo.getFechaInicio()).vigenteHasta(periodo.getFechaFin()).build());
-                    ocupadosEnArchivo.computeIfAbsent(espacio.getId(), k -> new ArrayList<>())
-                            .add(new Rango(f.diaSemana(), f.horaInicio(), f.horaFin()));
                 }
                 conSalon++;
             }
@@ -294,16 +290,6 @@ public class FranjaImportService {
 
     private record IndiceDocentes(Map<String, Usuario> indice, Map<String, List<String>> ambiguos) {}
 
-    private boolean colisionEnArchivo(Map<Integer, List<Rango>> ocupados, Integer espacioId,
-            Integer dia, LocalTime inicio, LocalTime fin) {
-        var rangos = ocupados.get(espacioId);
-        if (rangos == null) return false;
-        for (Rango r : rangos) {
-            if (r.dia().equals(dia) && r.inicio().isBefore(fin) && r.fin().isAfter(inicio)) return true;
-        }
-        return false;
-    }
-
     //la identidad del grupo es plan + asignatura + número oficial (GR): con eso
     //dos grupos de la misma materia (50 y 51) nunca se mezclan. El código se
     //mantiene por debajo del límite de 50 caracteres de la columna.
@@ -312,8 +298,6 @@ public class FranjaImportService {
                 + FranjasExcel.normalizar(f.codigoAsignatura()) + "-"
                 + FranjasExcel.normalizar(f.numeroGrupo());
     }
-
-    private record Rango(Integer dia, LocalTime inicio, LocalTime fin) {}
 
     private Usuario administrador(String actor) {
         var admin = usuarios.findByCorreoInstitucional(AccountService.normalizar(actor)).orElseThrow(this::sinPermiso);

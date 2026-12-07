@@ -149,6 +149,8 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PUT, "/api/asignaciones")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/asignaciones/candidatos")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
 
                         .requestMatchers("/api/catalogo", "/api/catalogo/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))

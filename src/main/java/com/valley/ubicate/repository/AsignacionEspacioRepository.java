@@ -77,6 +77,33 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             @Param("horaFin") LocalTime horaFin,
             @Param("franjaExcluida") Integer franjaExcluida);
 
+    //@HU-25 - horario oficial: devuelve las clases distintas de :franjaExcluida
+    //que se solapan con el rango en esos espacios, con grupo, asignatura y
+    //docente para mostrar el conflicto en el selector de candidatos.
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            JOIN FETCH a.franja f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura asig
+            JOIN FETCH g.docente doc
+            WHERE a.espacio.id IN :ids
+              AND a.vigenteDesde <= :fecha
+              AND a.vigenteHasta >= :fecha
+              AND f.diaSemana = :diaSemana
+              AND f.activa = true
+              AND f.horaInicio < :horaFin
+              AND f.horaFin > :horaInicio
+              AND f.id <> :franjaExcluida
+            ORDER BY f.horaInicio ASC
+            """)
+    List<AsignacionEspacio> findClasesSolapadas(
+            @Param("ids") List<Integer> ids,
+            @Param("fecha") LocalDate fecha,
+            @Param("diaSemana") Integer diaSemana,
+            @Param("horaInicio") LocalTime horaInicio,
+            @Param("horaFin") LocalTime horaFin,
+            @Param("franjaExcluida") Integer franjaExcluida);
+
     //@lady vidal
     //trae las asignaciones academicas de la semana (lunes a sabado) junto con
     //su espacio, franja, grupo, asignatura y docente en una sola consulta

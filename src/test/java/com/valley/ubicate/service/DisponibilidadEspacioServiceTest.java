@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -129,6 +131,33 @@ class DisponibilidadEspacioServiceTest {
     void ocupados_sinIds_retornaVaciaSinConsultar() {
         assertThat(servicio.ocupados(List.of(), FECHA, INICIO, FIN)).isEmpty();
         assertThat(servicio.ocupados(null, FECHA, INICIO, FIN)).isEmpty();
+    }
+
+    @Test
+    void bloqueosNoAcademicos_ignoraLasClases() {
+        when(reservas.findEspaciosOcupadosPorReserva(any(), any(), any())).thenReturn(List.of());
+        when(cambios.findCambiosVigentes(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of());
+
+        assertThat(servicio.bloqueosNoAcademicos(List.of(10), FECHA, INICIO, FIN, null))
+                .isEmpty();
+        verify(asignaciones, never()).findEspaciosOcupadosPorClases(
+                any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void bloqueosNoAcademicos_cuentaReservasYCambiosSinClases() {
+        when(reservas.findEspaciosOcupadosPorReserva(eq(List.of(10, 11, 101, 213)),
+                eq(LocalDateTime.of(FECHA, INICIO)), eq(LocalDateTime.of(FECHA, FIN))))
+                .thenReturn(List.of(10));
+        when(cambios.findCambiosVigentes(any(), any(), any(), any(), any(), any(), any()))
+                .thenReturn(List.of(cambio(101, 213)));
+
+        assertThat(servicio.bloqueosNoAcademicos(
+                List.of(10, 11, 101, 213), FECHA, INICIO, FIN, null))
+                .containsExactlyInAnyOrder(10, 101, 213);
+        verify(asignaciones, never()).findEspaciosOcupadosPorClases(
+                any(), any(), any(), any(), any(), any());
     }
 
     @Test

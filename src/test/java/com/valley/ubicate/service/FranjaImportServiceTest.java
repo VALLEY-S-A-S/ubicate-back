@@ -137,7 +137,8 @@ class FranjaImportServiceTest {
         when(franjas.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(espacios.crearSiNoExiste(eq(palmira), eq("109"), any())).thenReturn(espacio);
         when(asignaciones.existsByFranjaId(any())).thenReturn(false);
-        when(disponibilidad.ocupados(any(), any(), any(), any())).thenReturn(Set.of(5));
+        when(disponibilidad.bloqueosNoAcademicos(any(), any(), any(), any(), any()))
+                .thenReturn(Set.of(5));
 
         var result = service.importar("a@correounivalle.edu.co", archivo);
 
@@ -145,6 +146,44 @@ class FranjaImportServiceTest {
         assertThat(result.conSalon()).isZero();
         assertThat(result.detalleColisiones()).containsExactly(2);
         verify(asignaciones, never()).save(any());
+    }
+
+    @Test
+    void importar_clasesSolapadas_enElMismoEspacio_asignaAmbas() {
+        var archivo = new MockMultipartFile("archivo", "f.xlsx", null, new byte[] {1});
+        var docente = Usuario.builder().nombre("DIEGO MARIA ESCOBAR RIVERO").build();
+        var base = fila("PALMIRA", "DIEGO MARIA ESCOBAR RIVERO", false, "109");
+        var solapada = new FilaFranja(base.fila() + 1, base.sede(), base.plan(), base.jornada(),
+                base.semestre(), "404007C", "51", "FUNDAMENTOS DEL VOLEIBOL",
+                base.virtual(), base.cupo(), base.requiereSalaSistemas(), base.docente(),
+                base.diaSemana(), base.horaInicio(), base.horaFin(), base.franja(),
+                base.salon(), base.lugar());
+        when(usuarios.findByCorreoInstitucional(anyString())).thenReturn(Optional.of(admin));
+        when(excel.leer(archivo)).thenReturn(lectura(base, solapada));
+        when(periodoService.obtenerActual()).thenReturn(periodo());
+        when(sedes.findAll()).thenReturn(List.of(palmira));
+        when(usuarios.findByRolNombre("DOCENTE")).thenReturn(List.of(docente));
+        when(programas.findByCodigo(anyString())).thenReturn(Optional.empty());
+        when(programas.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(asignaturas.findByCodigo(anyString())).thenReturn(Optional.empty());
+        when(asignaturas.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(grupos.findByCodigo(anyString())).thenReturn(Optional.empty());
+        when(grupos.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(franjas.findByGrupoIdAndDiaSemanaAndHoraInicioAndHoraFin(any(), any(), any(), any()))
+                .thenReturn(Optional.empty());
+        when(franjas.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(espacios.crearSiNoExiste(any(), anyString(), any()))
+                .thenReturn(Espacio.builder().id(7).build());
+        when(asignaciones.existsByFranjaId(any())).thenReturn(false);
+
+        var result = service.importar("a@correounivalle.edu.co", archivo);
+
+        //el horario oficial permite que las dos clases compartan el espacio
+        assertThat(result.conSalon()).isEqualTo(2);
+        assertThat(result.sinSalon()).isZero();
+        assertThat(result.detalleColisiones()).isEmpty();
+        verify(asignaciones, times(2)).save(any());
+        verify(disponibilidad, never()).ocupados(any(), any(), any(), any());
     }
 
     @Test
