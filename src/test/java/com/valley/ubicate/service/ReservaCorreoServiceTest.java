@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -121,15 +122,18 @@ class ReservaCorreoServiceTest {
         assertThat(mensajes).containsOnlyKeys(SOLICITANTE, EXTERNO, ADMIN, LOGISTICA);
 
         CorreoMensaje personal = mensajes.get(SOLICITANTE);
-        assertThat(personal.asunto()).contains("Reserva confirmada")
+        assertThat(personal.asunto()).contains("Reserva confirmada", "16/11/2026")
                 .doesNotContain("Nueva reserva");
+        assertThat(personal.texto()).contains("Fecha: 16/11/2026", "Hora: 10:00 - 11:00");
+        assertThat(personal.html()).contains("16/11/2026", "10:00 - 11:00");
         assertThat(personal.texto()).contains("Tu reserva quedó confirmada");
         assertThat(personal.html())
                 .contains("Información de la reserva")
                 .contains("Aula 102")
-                .contains("Ingresar a Ubícate")
+                .contains("hazlo desde el aplicativo")
                 .contains("cid:logoUbicateReserva")
-                .doesNotContain("src=\"cid:logoUbicate\"");
+                .doesNotContain("src=\"cid:logoUbicate\"")
+                .doesNotContain("Ingresar a");
 
         for (String operativo : List.of(EXTERNO, ADMIN, LOGISTICA)) {
             CorreoMensaje mensaje = mensajes.get(operativo);
@@ -143,6 +147,27 @@ class ReservaCorreoServiceTest {
             assertThat(mensaje.logoRecurso()).isEqualTo(CorreoUbicatePlantilla.LOGO_RECURSO);
             assertThat(mensaje.logoContentId()).isEqualTo(CorreoUbicatePlantilla.LOGO_CONTENT_ID);
         });
+    }
+
+    @Test
+    void cancelacion_encolaSolicitanteYOperativos() {
+        when(usuarioRepository.findNotificables(eq(1), anyCollection(), eq(10)))
+                .thenReturn(List.of(usuario(20, ADMIN), usuario(21, LOGISTICA)));
+        when(usuarioRepository.findByCorreoInstitucional(SOLICITANTE))
+                .thenReturn(Optional.of(usuario(10, SOLICITANTE)));
+        Reserva reserva = Reserva.builder()
+                .id(15)
+                .solicitante(usuario(10, SOLICITANTE))
+                .espacio(espacio())
+                .inicio(LocalDateTime.of(2026, 11, 16, 10, 0))
+                .fin(LocalDateTime.of(2026, 11, 16, 11, 0))
+                .descripcionEvento("Clase de prueba")
+                .build();
+
+        service.programarCancelacion(reserva);
+
+        verify(colaOperativa, times(3)).encolarCancelacion(eq(reserva), any(Usuario.class));
+        verifyNoInteractions(correoTransport);
     }
 
     @Test
@@ -162,7 +187,8 @@ class ReservaCorreoServiceTest {
         CorreoMensaje personal = mensajes.get(SOLICITANTE);
         assertThat(personal.asunto()).contains("Recordatorio de reserva")
                 .doesNotContain("Apertura");
-        assertThat(personal.texto()).contains("Tu reserva comienza en 10 minutos");
+        assertThat(personal.texto()).contains("Tu reserva comienza en 10 minutos",
+                "Fecha: 16/11/2026", "Hora: 10:00 - 11:00");
 
         for (String operativo : List.of(EXTERNO, ADMIN, LOGISTICA)) {
             CorreoMensaje mensaje = mensajes.get(operativo);
@@ -182,7 +208,8 @@ class ReservaCorreoServiceTest {
         verify(correoTransport, times(1)).enviar(captor.capture());
         assertThat(captor.getValue().destinatario()).isEqualTo(SOLICITANTE);
         assertThat(captor.getValue().asunto()).contains("Recordatorio de reserva");
-        verifyNoInteractions(usuarioRepository);
+        verify(usuarioRepository).findByCorreoInstitucional(SOLICITANTE);
+        verify(usuarioRepository, never()).findNotificables(any(), anyCollection(), any());
     }
 
     @Test
@@ -196,7 +223,30 @@ class ReservaCorreoServiceTest {
         verify(correoTransport, times(1)).enviar(captor.capture());
         assertThat(captor.getValue().destinatario()).isEqualTo(SOLICITANTE);
         assertThat(captor.getValue().asunto()).contains("Reserva confirmada");
-        verifyNoInteractions(usuarioRepository);
+        verify(usuarioRepository).findByCorreoInstitucional(SOLICITANTE);
+        verify(usuarioRepository, never()).findNotificables(any(), anyCollection(), any());
+    }
+
+    @Test
+    void confirmacion_omiteCorreoPersonalSiDesactivoNotificaciones() throws Exception {
+        when(usuarioRepository.findByCorreoInstitucional(SOLICITANTE))
+                .thenReturn(Optional.of(usuario(10, SOLICITANTE, false)));
+        ReservaCorreoService sinOperativos = new ReservaCorreoService(correoTransport, usuarioRepository,
+                reservaRepository, "", "", "http://localhost:5173", colaOperativa);
+
+        sinOperativos.enviarConfirmacion(datos(SOLICITANTE));
+
+        verifyNoInteractions(correoTransport);
+    }
+
+    @Test
+    void operativoEncolado_omiteCorreoSiDesactivoNotificaciones() throws Exception {
+        when(usuarioRepository.findByCorreoInstitucional(ADMIN))
+                .thenReturn(Optional.of(usuario(20, ADMIN, false)));
+
+        service.enviarOperativoEncolado(datos(SOLICITANTE), ADMIN);
+
+        verifyNoInteractions(correoTransport);
     }
 
     @Test
@@ -328,10 +378,15 @@ class ReservaCorreoServiceTest {
     }
 
     private Usuario usuario(Integer id, String correo) {
+        return usuario(id, correo, true);
+    }
+
+    private Usuario usuario(Integer id, String correo, boolean notificacionesActivas) {
         return Usuario.builder()
                 .id(id)
                 .nombre("Responsable")
                 .correoInstitucional(correo)
+                .notificacionesActivas(notificacionesActivas)
                 .build();
     }
 

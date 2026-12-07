@@ -36,7 +36,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<Map<String,String>> handleUploadSize(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
-        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("message", "El archivo supera el tamaño permitido de 5 MiB."));
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of("message", "El archivo supera el tamaño permitido. Máximo 10 MB por imagen y 3 imágenes."));
     }
     @ExceptionHandler(PasswordValidationException.class)
     public ResponseEntity<Map<String,Object>> handlePassword(PasswordValidationException e) {
@@ -103,6 +103,11 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.CONFLICT, Map.of("codigo", e.getMessage()), e.getMessage());
     }
 
+    @ExceptionHandler(UnidadCodigoDuplicadoException.class)
+    public ResponseEntity<Map<String, Object>> handleUnidadCodigoDuplicado(UnidadCodigoDuplicadoException e) {
+        return errorResponse(HttpStatus.CONFLICT, Map.of("codigo", e.getMessage()), e.getMessage());
+    }
+
     @ExceptionHandler(SolicitudEspacioInvalidaException.class)
     public ResponseEntity<Map<String, Object>> handleSolicitudEspacioInvalida(SolicitudEspacioInvalidaException e) {
         return errorResponse(HttpStatus.BAD_REQUEST, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
@@ -137,6 +142,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ReservaConflictoException.class)
     public ResponseEntity<Map<String, Object>> handleReservaConflicto(ReservaConflictoException e) {
         return errorResponse(HttpStatus.CONFLICT, Map.of(e.getCampo(), e.getMessage()), e.getMessage());
+    }
+
+    //@HU-25 - contrato estable {codigo, mensaje} del cambio puntual de aula.
+    //El móvil decide el flujo por `codigo`, nunca por el texto de `mensaje`.
+    @ExceptionHandler(CambioPuntualAulaException.class)
+    public ResponseEntity<Map<String, String>> handleCambioPuntualAula(CambioPuntualAulaException e) {
+        return ResponseEntity.status(e.getCodigo().getStatus())
+                .body(Map.of("codigo", e.getCodigo().name(), "mensaje", e.getCodigo().getMensaje()));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

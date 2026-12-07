@@ -107,7 +107,9 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.POST, "/api/auth/activate", "/api/auth/activation-info").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/bootstrap-status").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register", "/api/auth/resend-verification").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/register",
+                                "/api/auth/resend-verification", "/api/auth/forgot-password",
+                                "/api/auth/reset-password").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/verify", "/api/health").permitAll()
                         //@lady vidal - el horario de asignaciones es exclusivo del panel web de administracion,
                         //debe ir antes del permitAll de /api/espacios/** para que no quede publico
@@ -123,6 +125,17 @@ public class SecurityConfig {
                         //la seleccion de grupos se guarda exclusivamente desde estudiantes
                         .requestMatchers(HttpMethod.GET, "/api/horarios/mios")
                         .hasAnyRole(RolesUsuario.HORARIOS_MIOS.toArray(String[]::new))
+                        // HU-25: cambio puntual de salón exclusivo del docente
+                        .requestMatchers(HttpMethod.GET, "/api/horarios/mios/proximas")
+                        .hasRole("DOCENTE")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/horarios/mios/*/cambio-puntual",
+                                "/api/horarios/mios/*/cambio-puntual/cancelacion")
+                        .hasRole("DOCENTE")
+                        //@HU-25 - formulario externo de Sala de sistemas: lo usan
+                        //los mismos roles que pueden reservar y los docentes
+                        .requestMatchers(HttpMethod.POST, "/api/solicitudes/sala-sistemas")
+                        .hasAnyRole(RolesUsuario.RESERVAS.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PUT, "/api/horarios/seguimiento")
                         .hasAnyRole(RolesUsuario.HORARIOS_SEGUIMIENTO.toArray(String[]::new))
 
@@ -136,8 +149,13 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.PUT, "/api/asignaciones")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers(HttpMethod.GET, "/api/asignaciones/candidatos")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
 
                         .requestMatchers("/api/catalogo", "/api/catalogo/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        .requestMatchers("/api/unidades", "/api/unidades/**",
+                                "/api/espacios/*/unidades", "/api/espacios/*/unidades/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/espacios/*/inventario")
                         .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
@@ -151,7 +169,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/tipos-espacio", "/api/tipos-espacio/**").permitAll()
                         .requestMatchers("/api/bloques", "/api/bloques/**").hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/pisos", "/api/pisos/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/periodos-academicos", "/api/periodos-academicos/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/periodos-academicos/actual").permitAll()
+                        .requestMatchers("/api/periodos-academicos", "/api/periodos-academicos/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         // HU-33: reportes propios, atencion por sede y catalogo de anomalias.
                         .requestMatchers(HttpMethod.GET, "/api/tipos-anomalia", "/api/tipos-anomalia/**")
                         .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
@@ -161,17 +181,22 @@ public class SecurityConfig {
                         .hasAnyRole(RolesUsuario.REPORTES_CREADORES.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes/pendientes")
                         .hasAnyRole(RolesUsuario.REPORTES_PENDIENTES.toArray(String[]::new))
-                        .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar")
+                        .requestMatchers(HttpMethod.PATCH, "/api/reportes/*/completar", "/api/reportes/*/unidad")
                         .hasAnyRole(RolesUsuario.REPORTES_COMPLETAR.toArray(String[]::new))
-                        .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia")
+                        .requestMatchers(HttpMethod.GET, "/api/reportes/*/evidencia", "/api/reportes/*/evidencias/*")
                         .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
                         .requestMatchers(HttpMethod.GET, "/api/reportes", "/api/reportes/*")
                         .hasAnyRole(RolesUsuario.REPORTES_LECTURA.toArray(String[]::new))
+                        .requestMatchers("/api/notificaciones/reservas", "/api/notificaciones/reservas/**")
+                        .hasAnyRole(RolesUsuario.RESERVAS.toArray(String[]::new))
                         .requestMatchers("/api/notificaciones", "/api/notificaciones/**")
                         .hasAnyRole(RolesUsuario.REPORTES_ATENCION.toArray(String[]::new))
                         // @juan david - las reservas solo pueden ser creadas, consultadas o canceladas por usuarios institucionales con rol permitido
                         .requestMatchers("/api/reservas", "/api/reservas/**")
                         .hasAnyRole(RolesUsuario.RESERVAS.toArray(String[]::new))
+                        // HU-09: auditoria y trazabilidad solo para administracion
+                        .requestMatchers("/api/auditoria", "/api/auditoria/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(handling -> handling

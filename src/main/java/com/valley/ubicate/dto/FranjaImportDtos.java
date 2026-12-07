@@ -28,5 +28,6 @@ public final class FranjaImportDtos {
 
     public record Creada(int totalGrupos, int totalFranjas, int conSalon, int sinSalon,
                          int virtuales, int filasOmitidas, List<Integer> detalleFilasOmitidas,
-                         List<Integer> detalleColisiones) {}
+                         List<Integer> detalleColisiones,
+                         int cambiosPuntualesSinEfecto) {}
 }

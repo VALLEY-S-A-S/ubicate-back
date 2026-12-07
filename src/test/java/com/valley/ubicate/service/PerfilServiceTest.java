@@ -20,7 +20,7 @@ class PerfilServiceTest {
     Usuario usuario(String rol) {
         return Usuario.builder().id(7).nombre("Usuario").correoInstitucional("test@correounivalle.edu.co")
                 .estadoUsuario(EstadoUsuario.VERIFICADO).rol(Rol.builder().nombre(rol).build())
-                .sede(Sede.builder().id(1).build()).codigoInstitucional("1234567").nombres("Ana").apellidos("Perez").cedulaOCodigo("001234").cargo("TECNICO").build();
+                .sede(Sede.builder().id(1).nombre("Cali").build()).codigoInstitucional("1234567").nombres("Ana").apellidos("Perez").cedulaOCodigo("001234").cargo("TECNICO").build();
     }
     @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","LOGISTICA","PERSONAL"})
     void perfilDisponibleParaTodosLosRolesHabilitados(String rol) {
@@ -30,6 +30,7 @@ class PerfilServiceTest {
         assertThat(perfil.id()).isEqualTo(7); assertThat(perfil.rol()).isEqualTo(rol);
         //@esteban moreno - el programa ya no se consulta desde las matriculas
         assertThat(perfil.programa()).isNull();assertThat(perfil.sedeId()).isEqualTo(1);
+        assertThat(perfil.sedeNombre()).isEqualTo("Cali");
     }
     @ParameterizedTest @ValueSource(strings={"CREADO","SUSPENDIDO","SIN_CONTRASENIA","DESCONOCIDO"})
     void noExponePerfilSiCuentaPierdeHabilitacion(String caso) {

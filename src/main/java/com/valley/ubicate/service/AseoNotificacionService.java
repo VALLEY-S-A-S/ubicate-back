@@ -170,7 +170,10 @@ public class AseoNotificacionService {
                     .mensaje(mensaje)
                     .creada(ahora)
                     .build());
-            enviarCorreo(destinatario, ocupacion, mensaje);
+            // lady vidal - respeta la preferencia del usuario para avisos de aseo por correo
+            if (!Boolean.FALSE.equals(destinatario.getNotificacionesActivas())) {
+                enviarCorreo(destinatario, ocupacion, mensaje);
+            }
         }
     }
 
@@ -187,7 +190,6 @@ public class AseoNotificacionService {
                     .detalle("Estos son los datos del espacio:", "Información del espacio",
                             "Aseo", detalle)
                     .nota("¿Qué sigue?", "Por favor programa el aseo del espacio.")
-                    .boton("Ingresar a Ubícate", frontendUrl)
                     .render();
             correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     destinatario.getCorreoInstitucional(),

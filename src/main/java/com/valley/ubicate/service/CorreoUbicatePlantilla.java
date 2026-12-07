@@ -5,7 +5,7 @@ import java.util.Map;
 import org.springframework.web.util.HtmlUtils;
 
 /**
- * Plantilla institucional unica para todos los correos de Ubícate Univalle.
+ * Plantilla institucional unica para todos los correos de Ubícate.
  * Mantiene el diseno del correo de confirmacion de reserva y permite variar
  * titulo, saludo, introduccion, datos, nota y boton segun el tipo de aviso.
  */
@@ -50,6 +50,13 @@ public final class CorreoUbicatePlantilla {
         return new CorreoMensaje(destinatario, asunto, texto, html, true, LOGO_RECURSO, LOGO_CONTENT_ID);
     }
 
+    //@HU-25 - mismo correo con copia para el solicitante.
+    public static CorreoMensaje mensajeConCopia(String destinatario, String copia, String asunto,
+            String texto, String html) {
+        return new CorreoMensaje(destinatario, copia, asunto, texto, html, true,
+                LOGO_RECURSO, LOGO_CONTENT_ID);
+    }
+
     public static String enlaceAlternativo(String enlace) {
         String enlaceSeguro = esc(enlace);
         return """
@@ -75,11 +82,11 @@ public final class CorreoUbicatePlantilla {
                 <head>
                   <meta charset="UTF-8">
                   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                  <title>Ubícate Univalle</title>
+                  <title>Ubícate</title>
                 </head>
                 <body style="margin:0;padding:0;background:#F3F4F6;font-family:Arial,Helvetica,sans-serif;color:#1F2937;">
                   <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">
-                    __TITULO__ · Ubícate Univalle
+                    __TITULO__ · Ubícate
                   </div>
                   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F3F4F6;">
                     <tr>
@@ -98,8 +105,7 @@ public final class CorreoUbicatePlantilla {
                                          style="display:block;width:116px;height:100px;border:0;outline:none;text-decoration:none;">
                                   </td>
                                   <td valign="middle" style="font-family:Arial,Helvetica,sans-serif;">
-                                    <p style="margin:0 0 4px 0;font-size:20px;line-height:26px;font-weight:bold;color:#B91C1C;">Ubícate Univalle</p>
-                                    <p style="margin:0;font-size:12px;line-height:18px;color:#6B7280;">Universidad del Valle - Seccional Palmira</p>
+                                    <p style="margin:0;font-size:20px;line-height:26px;font-weight:bold;color:#B91C1C;">Ubícate</p>
                                   </td>
                                 </tr>
                               </table>
@@ -130,19 +136,8 @@ public final class CorreoUbicatePlantilla {
                           <tr>
                             <td style="padding:28px 32px 30px 32px;">
                               <p style="margin:0;font-size:14px;line-height:22px;color:#4B5563;">Cordialmente,</p>
-                              <p style="margin:6px 0 0 0;font-size:15px;line-height:22px;font-weight:bold;color:#111827;">Equipo Ubícate Univalle</p>
+                              <p style="margin:6px 0 0 0;font-size:15px;line-height:22px;font-weight:bold;color:#111827;">Equipo Ubícate</p>
                               <div style="height:4px;width:44px;background:#B91C1C;margin-top:14px;line-height:4px;font-size:0;">&nbsp;</div>
-                            </td>
-                          </tr>
-                          <tr>
-                            <td style="padding:22px 32px 26px 32px;background:#F8FAFC;border-top:1px solid #E5E7EB;">
-                              <p style="margin:0 0 4px 0;font-size:12px;line-height:18px;font-weight:bold;color:#374151;">Universidad del Valle - Seccional Palmira</p>
-                              <p style="margin:0;font-size:11px;line-height:18px;color:#6B7280;">Carrera 31A N° 60-135, Barrio Zamorano</p>
-                              <p style="margin:0;font-size:11px;line-height:18px;color:#6B7280;">Palmira, Valle del Cauca, Colombia</p>
-                              <p style="margin:0;font-size:11px;line-height:18px;color:#6B7280;">PBX: +57 602 3212100 · webmaster.palmira@correounivalle.edu.co</p>
-                              <p style="margin:8px 0 0 0;font-size:11px;line-height:18px;">
-                                <a href="https://palmira.univalle.edu.co/" style="color:#B91C1C;text-decoration:none;font-weight:bold;">palmira.univalle.edu.co</a>
-                              </p>
                             </td>
                           </tr>
                         </table>
@@ -252,7 +247,7 @@ public final class CorreoUbicatePlantilla {
         if (botonUrl == null || botonUrl.isBlank()) {
             return "";
         }
-        String texto = botonTexto == null || botonTexto.isBlank() ? "Ingresar a Ubícate" : botonTexto;
+        String texto = botonTexto == null || botonTexto.isBlank() ? "Continuar" : botonTexto;
         return """
                 <tr>
                   <td align="center" style="padding:26px 32px 0 32px;">

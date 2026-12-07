@@ -92,8 +92,12 @@ public class ReservaCorreoService {
         // el proveedor SMTP no los rechace por velocidad.
         Set<String> personales = destinatariosPersonales(datos);
         List<Usuario> operativos = usuariosOperativosSeguros(datos);
-        Set<String> directos = correosOperativosDirectos(datos, operativos);
-        for (Usuario operativo : operativos) {
+        // lady vidal - evita encolar correos operativos para usuarios que desactivaron notificaciones por correo
+        List<Usuario> operativosNotificables = operativos.stream()
+                .filter(usuario -> !Boolean.FALSE.equals(usuario.getNotificacionesActivas()))
+                .toList();
+        Set<String> directos = correosOperativosDirectos(datos, operativosNotificables);
+        for (Usuario operativo : operativosNotificables) {
             colaOperativa.encolarOperativa(reserva, operativo);
         }
         log.info("Reserva {}: destinatarios de confirmacion personales={} operativosEnCola={} operativosDirectos={}",
@@ -110,6 +114,20 @@ public class ReservaCorreoService {
 
     public void programarRecordatorio(Reserva reserva) {
         programar(reserva, this::enviarRecordatorio);
+    }
+
+    // @juan david - encola el aviso de cancelación para solicitante y operaciones.
+    public void programarCancelacion(Reserva reserva) {
+        ReservaCorreo datos = datosDe(reserva);
+        var destinatarios = new java.util.LinkedHashSet<Usuario>();
+        usuarioRepository.findByCorreoInstitucional(datos.solicitanteCorreo())
+                .ifPresent(destinatarios::add);
+        destinatarios.addAll(usuariosOperativosSeguros(datos));
+        for (Usuario destinatario : destinatarios) {
+            if (puedeRecibirCorreoNoTransaccional(destinatario.getCorreoInstitucional())) {
+                colaOperativa.encolarCancelacion(reserva, destinatario);
+            }
+        }
     }
 
     public void enviarConfirmacion(ReservaCorreo datos) {
@@ -132,16 +150,18 @@ public class ReservaCorreoService {
     }
 
     private void enviarConfirmacionPersonal(ReservaCorreo datos, Set<String> destinatarios) {
-        enviarConfirmacion(datos, destinatarios,
+        // lady vidal - filtra correos personales de reserva segun la preferencia del usuario
+        enviarConfirmacion(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
                 "Reserva confirmada",
                 "Tu reserva quedó confirmada.",
                 saludo(datos),
-                "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
+                "Si necesitas cancelar la reserva, hazlo desde el aplicativo Ubícate en tu teléfono móvil antes de la fecha programada.");
     }
 
     private void enviarConfirmacionOperativa(ReservaCorreo datos, Set<String> destinatarios) {
         String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
-        enviarConfirmacion(datos, destinatarios,
+        // lady vidal - filtra correos operativos directos segun la preferencia del usuario
+        enviarConfirmacion(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
                 "Nueva reserva registrada",
                 "Se registró una nueva reserva para " + espacio + ".",
                 "Hola,",
@@ -158,8 +178,38 @@ public class ReservaCorreoService {
     }
 
     public void enviarOperativoEncolado(ReservaCorreo datos, String destinatario) throws Exception {
+        // lady vidal - evita enviar correos operativos encolados cuando el usuario desactivo notificaciones por correo
+        if (!puedeRecibirCorreoNoTransaccional(destinatario)) {
+            log.info("Correo de reserva {} omitido por preferencia del usuario {} (cola)", datos.reservaId(), ocultar(destinatario));
+            return;
+        }
         correoTransport.enviar(mensajeConfirmacionOperativa(datos, destinatario));
         log.info("Correo de reserva {} enviado a {} (cola)", datos.reservaId(), ocultar(destinatario));
+    }
+
+    public void enviarCancelacionEncolada(ReservaCorreo datos, String destinatario) throws Exception {
+        if (!puedeRecibirCorreoNoTransaccional(destinatario)) {
+            log.info("Correo de cancelación de reserva {} omitido por preferencia del usuario {}",
+                    datos.reservaId(), ocultar(destinatario));
+            return;
+        }
+        correoTransport.enviar(mensajeCancelacion(datos, destinatario));
+        log.info("Correo de cancelación de reserva {} enviado a {}",
+                datos.reservaId(), ocultar(destinatario));
+    }
+
+    private CorreoMensaje mensajeCancelacion(ReservaCorreo datos, String destinatario) {
+        String asunto = "Reserva cancelada: " + datos.espacioNombre() + " · " + FECHA.format(datos.inicio());
+        String introduccion = "La reserva fue cancelada correctamente.";
+        String texto = construirTexto(datos, introduccion);
+        String html = CorreoUbicatePlantilla.builder("Reserva cancelada")
+                .saludo(saludo(datos))
+                .introduccion(introduccion)
+                .detalle("Estos son los datos de la reserva cancelada:",
+                        "Información de la reserva", "Cancelada", detalleReserva(datos))
+                .nota("Importante", "La reserva ya no está activa. El espacio quedó disponible para otros usuarios.")
+                .render();
+        return CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html);
     }
 
     private void enviarConfirmacion(ReservaCorreo datos, Set<String> destinatarios,
@@ -188,7 +238,6 @@ public class ReservaCorreoService {
                 .detalle("Estos son los datos registrados para la reserva:",
                         "Información de la reserva", "Confirmada", detalleReserva(datos))
                 .nota("¿Qué sigue?", nota)
-                .boton("Ingresar a Ubícate", frontendUrl)
                 .render();
         return CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html);
     }
@@ -217,14 +266,18 @@ public class ReservaCorreoService {
     private void enviarPersonal(ReservaCorreo datos) {
         Set<String> destinatarios = new LinkedHashSet<>();
         agregarCorreo(destinatarios, datos.solicitanteCorreo());
-        enviar(datos, destinatarios, "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.",
+        // lady vidal - filtra recordatorios personales segun la preferencia del usuario
+        enviar(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatarios),
+                "Recordatorio de reserva", "Tu reserva comienza en 10 minutos.",
                 saludo(datos), "Recordatorio",
-                "Si necesitas cancelar la reserva, hazlo desde Ubícate Univalle antes de la fecha programada.");
+                "Si necesitas cancelar la reserva, hazlo desde el aplicativo Ubícate en tu teléfono móvil antes de la fecha programada.");
     }
 
     private void enviarOperativo(ReservaCorreo datos) {
         String espacio = datos.espacioNombre() == null ? "el espacio" : datos.espacioNombre();
-        enviar(datos, destinatariosOperativos(datos), "Apertura de espacio en 10 minutos",
+        // lady vidal - filtra recordatorios operativos segun la preferencia del usuario
+        enviar(datos, filtrarDestinatariosPorPreferencia(datos.reservaId(), destinatariosOperativos(datos)),
+                "Apertura de espacio en 10 minutos",
                 "La reserva de " + espacio + " comienza en 10 minutos. Prepara la apertura del espacio.",
                 "Hola,", "Apertura",
                 "Ten presente esta reserva para la preparación y apertura del espacio.");
@@ -261,7 +314,6 @@ public class ReservaCorreoService {
                 .detalle("Estos son los datos de la reserva:",
                         "Información de la reserva", etiqueta, detalleReserva(datos))
                 .nota("¿Qué sigue?", nota)
-                .boton("Ingresar a Ubícate", frontendUrl)
                 .render();
         for (String destinatario : destinatarios) {
             try {
@@ -422,8 +474,7 @@ public class ReservaCorreoService {
                 + "Fecha: " + FECHA.format(datos.inicio()) + "\n"
                 + "Hora: " + HORA.format(datos.inicio()) + " - " + HORA.format(datos.fin()) + "\n"
                 + "Solicitante: " + datos.solicitanteNombre() + "\n"
-                + "Descripción: " + (datos.descripcion() == null ? "Sin descripción" : datos.descripcion()) + "\n\n"
-                + "Ubícate Univalle";
+                + "Descripción: " + (datos.descripcion() == null ? "Sin descripción" : datos.descripcion()) + "\n";
     }
 
     private String ubicacion(ReservaCorreo datos) {
@@ -472,6 +523,32 @@ public class ReservaCorreoService {
                 .map(String::trim)
                 .filter(valor -> !valor.isEmpty())
                 .toList();
+    }
+
+    // lady vidal - verifica si un correo puede recibir notificaciones no transaccionales
+    private boolean puedeRecibirCorreoNoTransaccional(String correo) {
+        if (correo == null || correo.isBlank()) {
+            return false;
+        }
+        return usuarioRepository.findByCorreoInstitucional(correo)
+                .map(usuario -> !Boolean.FALSE.equals(usuario.getNotificacionesActivas()))
+                .orElse(true);
+    }
+
+    // lady vidal - filtra destinatarios segun su preferencia de notificaciones por correo
+    private Set<String> filtrarDestinatariosPorPreferencia(Integer reservaId, Set<String> destinatarios) {
+        if (destinatarios == null || destinatarios.isEmpty()) {
+            return Set.of();
+        }
+        Set<String> filtrados = new LinkedHashSet<>();
+        for (String correo : destinatarios) {
+            if (puedeRecibirCorreoNoTransaccional(correo)) {
+                filtrados.add(correo);
+            } else {
+                log.info("Correo de reserva {} omitido por preferencia del usuario {}", reservaId, ocultar(correo));
+            }
+        }
+        return filtrados;
     }
 
     public record ReservaCorreo(

@@ -8,11 +8,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,11 +41,9 @@ import com.valley.ubicate.model.Piso;
 import com.valley.ubicate.model.Sede;
 import com.valley.ubicate.model.TipoEspacio;
 import com.valley.ubicate.model.Usuario;
-import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.BloqueRepository;
 import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.PisoRepository;
-import com.valley.ubicate.repository.ReservaRepository;
 import com.valley.ubicate.repository.TipoEspacioRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 
@@ -59,10 +56,7 @@ class EspacioServiceTest {
     private EspacioRepository espacioRepository;
 
     @Mock
-    private ReservaRepository reservaRepository;
-
-    @Mock
-    private AsignacionEspacioRepository asignacionEspacioRepository;
+    private DisponibilidadEspacioService disponibilidad;
 
     @Mock
     private SedeService sedeService;
@@ -167,8 +161,8 @@ class EspacioServiceTest {
         Espacio espacio = espacioDePrueba();
         Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
         when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
-        when(reservaRepository.findEspaciosOcupadosPorReserva(List.of(10), inicio, fin))
-                .thenReturn(List.of(10));
+        when(disponibilidad.ocupados(List.of(10), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of(10));
 
         EspacioResponse dto = espacioService
                 .listar(null, null, null, null, null, inicio, fin, pageable)
@@ -184,10 +178,8 @@ class EspacioServiceTest {
         Espacio espacio = espacioDePrueba();
         Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
         when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
-        LocalDate fecha = inicio.toLocalDate();
-        when(asignacionEspacioRepository.findEspaciosOcupadosPorAsignacion(
-                List.of(10), fecha, 1, LocalTime.of(15, 0), LocalTime.of(16, 0)))
-                .thenReturn(List.of(10));
+        when(disponibilidad.ocupados(List.of(10), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of(10));
 
         EspacioResponse dto = espacioService
                 .listar(null, null, null, null, null, inicio, fin, pageable)
@@ -209,6 +201,70 @@ class EspacioServiceTest {
                 .getContent().get(0);
 
         assertThat(dto.getDisponible()).isTrue();
+    }
+
+    //@HU-25 - el doble bloqueo de un cambio vigente se refleja en la
+    //disponibilidad pública: habitual y nuevo quedan no disponibles.
+    @Test
+    void listar_conRango_cambioVigenteMarcaAmbosSalonesNoDisponibles() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio uno = espacioDePrueba();
+        Espacio dos = espacioDePrueba();
+        dos.setId(11);
+        dos.setCodigo("SAL-102");
+        dos.setNombre("Salon 102");
+        Page<Espacio> page = new PageImpl<>(List.of(uno, dos), pageable, 2);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+        when(disponibilidad.ocupados(List.of(10, 11), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of(10, 11));
+
+        List<EspacioResponse> dtos = espacioService
+                .listar(null, null, null, null, null, inicio, fin, pageable).getContent();
+
+        assertThat(dtos).hasSize(2)
+                .allMatch(dto -> Boolean.FALSE.equals(dto.getDisponible()));
+    }
+
+    //@HU-25 - tras cancelar el cambio el salón nuevo vuelve a estar libre y
+    //solo sigue ocupado el habitual de la clase.
+    @Test
+    void listar_conRango_cancelacionDejaDisponibleElSalonNuevo() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio uno = espacioDePrueba();
+        Espacio dos = espacioDePrueba();
+        dos.setId(11);
+        dos.setCodigo("SAL-102");
+        dos.setNombre("Salon 102");
+        Page<Espacio> page = new PageImpl<>(List.of(uno, dos), pageable, 2);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+        when(disponibilidad.ocupados(List.of(10, 11), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of(10));
+
+        List<EspacioResponse> dtos = espacioService
+                .listar(null, null, null, null, null, inicio, fin, pageable).getContent();
+
+        assertThat(dtos.get(0).getDisponible()).isFalse();
+        assertThat(dtos.get(1).getDisponible()).isTrue();
+    }
+
+    @Test
+    void listar_conRango_salonDeshabilitadoNoSeAnunciaDisponible() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio espacio = espacioDePrueba();
+        espacio.setEstado(EstadoEspacio.DESHABILITADO);
+        Page<Espacio> page = new PageImpl<>(List.of(espacio), pageable, 1);
+        when(espacioRepository.filtrarEspacios(1, null, null, null, null, pageable)).thenReturn(page);
+        when(disponibilidad.ocupados(List.of(10), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of());
+
+        EspacioResponse dto = espacioService
+                .listar(null, null, null, null, null, inicio, fin, pageable)
+                .getContent().get(0);
+
+        assertThat(dto.getDisponible()).isFalse();
     }
 
     @Test

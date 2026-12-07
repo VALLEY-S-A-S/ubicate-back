@@ -1,9 +1,9 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
-import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.valley.ubicate.dto.EvidenciaReporteResponse;
 import com.valley.ubicate.dto.PageResponse;
 import com.valley.ubicate.dto.ReporteRequest;
 import com.valley.ubicate.dto.ReporteResponse;
@@ -23,14 +24,15 @@ import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.EvidenciaReporte;
 import com.valley.ubicate.model.Reporte;
 import com.valley.ubicate.model.TipoAnomalia;
+import com.valley.ubicate.model.UnidadElemento;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.ElementoCatalogoRepository;
 import com.valley.ubicate.repository.EspacioRepository;
 import com.valley.ubicate.repository.EvidenciaReporteRepository;
-import com.valley.ubicate.repository.InventarioEspacioRepository;
 import com.valley.ubicate.repository.MatriculaRepository;
 import com.valley.ubicate.repository.ReporteRepository;
 import com.valley.ubicate.repository.TipoAnomaliaRepository;
+import com.valley.ubicate.repository.UnidadElementoRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.RolesUsuario;
 
@@ -49,10 +51,10 @@ public class ReporteService {
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
     private final MatriculaRepository matriculaRepository;
-    private final InventarioEspacioRepository inventarioRepository;
+    private final UnidadElementoRepository unidadRepository;
     private final ElementoCatalogoRepository elementoRepository;
     private final NotificacionService notificacionService;
-    private final ReporteEvidenciaStorage evidenciaStorage;
+    private final CloudinaryEvidenciaStorage evidenciaStorage;
 
     public ReporteService(ReporteRepository reporteRepository,
             EvidenciaReporteRepository evidenciaRepository,
@@ -60,25 +62,25 @@ public class ReporteService {
             EspacioRepository espacioRepository,
             UsuarioRepository usuarioRepository,
             MatriculaRepository matriculaRepository,
-            InventarioEspacioRepository inventarioRepository,
+            UnidadElementoRepository unidadRepository,
             ElementoCatalogoRepository elementoRepository,
             NotificacionService notificacionService,
-            ReporteEvidenciaStorage evidenciaStorage) {
+            CloudinaryEvidenciaStorage evidenciaStorage) {
         this.reporteRepository = reporteRepository;
         this.evidenciaRepository = evidenciaRepository;
         this.tipoAnomaliaRepository = tipoAnomaliaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
         this.matriculaRepository = matriculaRepository;
-        this.inventarioRepository = inventarioRepository;
+        this.unidadRepository = unidadRepository;
         this.elementoRepository = elementoRepository;
         this.notificacionService = notificacionService;
         this.evidenciaStorage = evidenciaStorage;
     }
 
     @Transactional
-    // Crea el reporte para el usuario autenticado y guarda la evidencia opcional.
-    public ReporteResponse crear(ReporteRequest request, MultipartFile evidencia, String correoUsuario) {
+    // Crea el reporte para el usuario autenticado y guarda las evidencias opcionales.
+    public ReporteResponse crear(ReporteRequest request, List<MultipartFile> evidencias, String correoUsuario) {
         Usuario usuario = buscarUsuario(correoUsuario);
         Integer sedeId = sedeDe(usuario);
 
@@ -106,6 +108,19 @@ public class ReporteService {
             throw new IllegalArgumentException("La descripcion es obligatoria.");
         }
 
+        List<MultipartFile> archivos = evidencias == null
+                ? List.of()
+                : evidencias.stream()
+                        .filter(archivo -> archivo != null && !archivo.isEmpty())
+                        .toList();
+        if (archivos.size() > ReporteEvidenciaStorage.MAX_EVIDENCIAS) {
+            throw new IllegalArgumentException("Puedes adjuntar máximo 3 imágenes.");
+        }
+        long totalBytes = archivos.stream().mapToLong(MultipartFile::getSize).sum();
+        if (totalBytes > ReporteEvidenciaStorage.MAX_TOTAL_BYTES) {
+            throw new IllegalArgumentException("Las imágenes superan el tamaño total permitido.");
+        }
+
         Reporte reporte = reporteRepository.saveAndFlush(Reporte.builder()
                 .espacio(espacio)
                 .tipoAnomalia(tipoAnomalia)
@@ -117,19 +132,25 @@ public class ReporteService {
                 .creadoEn(LocalDateTime.now())
                 .build());
 
-        if (evidencia != null && !evidencia.isEmpty()) {
-            ReporteEvidenciaStorage.StoredEvidence almacenada = evidenciaStorage.guardar(evidencia);
-            try {
+        List<CloudinaryEvidenciaStorage.StoredEvidence> almacenadas = new ArrayList<>();
+        try {
+            for (MultipartFile archivo : archivos) {
+                CloudinaryEvidenciaStorage.StoredEvidence almacenada = evidenciaStorage.guardar(archivo);
+                almacenadas.add(almacenada);
                 evidenciaRepository.saveAndFlush(EvidenciaReporte.builder()
                         .reporte(reporte)
-                        .rutaArchivo(almacenada.nombreArchivo())
+                        .publicId(almacenada.publicId())
+                        .formato(almacenada.formato())
+                        .urlSegura(almacenada.urlSegura())
                         .tipoArchivo(almacenada.tipoArchivo())
                         .creadoEn(LocalDateTime.now())
                         .build());
-            } catch (RuntimeException e) {
-                evidenciaStorage.eliminar(almacenada.nombreArchivo());
-                throw e;
             }
+        } catch (RuntimeException e) {
+            for (CloudinaryEvidenciaStorage.StoredEvidence almacenada : almacenadas) {
+                evidenciaStorage.eliminar(almacenada.publicId());
+            }
+            throw e;
         }
 
         notificacionService.crearParaReporte(reporte);
@@ -146,7 +167,7 @@ public class ReporteService {
         if (elementoId == null) {
             throw new IllegalArgumentException("Selecciona el elemento del inventario.");
         }
-        if (inventarioRepository.findOne(espacio.getId(), elementoId).isEmpty()) {
+        if (!unidadRepository.existsByEspacioIdAndElementoIdAndActivoTrue(espacio.getId(), elementoId)) {
             throw new IllegalArgumentException("El elemento no pertenece al inventario del espacio.");
         }
         return elementoRepository.findById(elementoId)
@@ -242,20 +263,72 @@ public class ReporteService {
         return toResponse(completado);
     }
 
+    @Transactional
+    // Asigna (o quita, si unidadId es null) la unidad fisica que atiende el reporte.
+    public ReporteResponse asignarUnidad(Integer id, Integer unidadId, String correoUsuario) {
+        Usuario usuario = buscarUsuario(correoUsuario);
+        validarRol(usuario, RolesUsuario.REPORTES_COMPLETAR);
+        Reporte reporte = reporteRepository.findDetallePorId(id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Reporte no encontrado"));
+        validarMismaSede(reporte, usuario);
+
+        if (unidadId == null) {
+            reporte.setUnidad(null);
+        } else {
+            UnidadElemento unidad = unidadRepository.findById(unidadId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("Unidad no encontrada"));
+            if (reporte.getEspacio() == null || unidad.getEspacio() == null
+                    || !unidad.getEspacio().getId().equals(reporte.getEspacio().getId())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "La unidad no pertenece al espacio del reporte.");
+            }
+            reporte.setUnidad(unidad);
+        }
+        return toResponse(reporteRepository.saveAndFlush(reporte));
+    }
+
     @Transactional(readOnly = true)
-    // Devuelve la evidencia si el usuario puede consultar el reporte.
+    // Devuelve la primera evidencia disponible si el usuario puede consultar el reporte.
     public EvidenciaDescargable obtenerEvidencia(Integer id, String correoUsuario) {
+        validarAccesoReporte(id, correoUsuario);
+        List<EvidenciaReporte> evidencias = evidenciaRepository.findByReporteIdOrderByIdAsc(id);
+        if (evidencias.isEmpty()) {
+            throw new RecursoNoEncontradoException("Evidencia no encontrada");
+        }
+        EvidenciaReporte evidencia = evidencias.stream()
+                .filter(this::disponible)
+                .findFirst()
+                .orElseThrow(this::evidenciaExpirada);
+        return evidenciaStorage.cargar(evidencia);
+    }
+
+    @Transactional(readOnly = true)
+    // Devuelve una evidencia concreta validando que pertenezca al reporte.
+    public EvidenciaDescargable obtenerEvidencia(Integer id, Integer evidenciaId, String correoUsuario) {
+        validarAccesoReporte(id, correoUsuario);
+        EvidenciaReporte evidencia = evidenciaRepository.findByIdAndReporteId(evidenciaId, id)
+                .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
+        if (!disponible(evidencia)) {
+            throw evidenciaExpirada();
+        }
+        return evidenciaStorage.cargar(evidencia);
+    }
+
+    // La imagen ya fue borrada de Cloudinary; el reporte sigue disponible.
+    private boolean disponible(EvidenciaReporte evidencia) {
+        return evidencia.getExpiradaEn() == null;
+    }
+
+    private ResponseStatusException evidenciaExpirada() {
+        return new ResponseStatusException(HttpStatus.GONE,
+                "La imagen de la evidencia ya no esta disponible.");
+    }
+
+    private void validarAccesoReporte(Integer id, String correoUsuario) {
         Usuario usuario = buscarUsuario(correoUsuario);
         Reporte reporte = reporteRepository.findDetallePorId(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Reporte no encontrado"));
         validarLectura(reporte, usuario);
-
-        EvidenciaReporte evidencia = evidenciaRepository.findByReporteId(id)
-                .orElseThrow(() -> new RecursoNoEncontradoException("Evidencia no encontrada"));
-        return new EvidenciaDescargable(
-                evidenciaStorage.cargar(evidencia.getRutaArchivo()),
-                evidencia.getTipoArchivo(),
-                evidencia.getRutaArchivo());
     }
 
     @Transactional(readOnly = true)
@@ -381,6 +454,8 @@ public class ReporteService {
                 .tipoAnomaliaNombre(reporte.getTipoAnomalia().getNombre())
                 .elementoId(reporte.getElemento() == null ? null : reporte.getElemento().getId())
                 .elementoNombre(reporte.getElementoNombre())
+                .unidadId(reporte.getUnidad() == null ? null : reporte.getUnidad().getId())
+                .unidadCodigo(reporte.getUnidad() == null ? null : reporte.getUnidad().getCodigo())
                 .descripcion(reporte.getDescripcion())
                 .estado(reporte.getEstado())
                 .creadoEn(reporte.getCreadoEn())
@@ -391,12 +466,19 @@ public class ReporteService {
                 .completadoPorId(completadoPor == null ? null : completadoPor.getId())
                 .completadoPorNombre(completadoPor == null ? null : completadoPor.getNombre())
                 .completadoEn(reporte.getCompletadoEn())
-                .tieneEvidencia(evidenciaRepository.existsByReporteId(reporte.getId()))
+                .tieneEvidencia(evidenciaRepository.existsByReporteIdAndExpiradaEnIsNull(reporte.getId()))
                 .build();
     }
 
     private ReporteResponse toDetalleResponse(Reporte reporte, boolean incluirDatosPersonales) {
         ReporteResponse response = toResponse(reporte);
+        List<EvidenciaReporte> evidencias = evidenciaRepository.findByReporteIdOrderByIdAsc(reporte.getId());
+        response.setTieneEvidencia(evidencias.stream().anyMatch(this::disponible));
+        response.setEvidencias(evidencias.stream()
+                .map(evidencia -> new EvidenciaReporteResponse(
+                        evidencia.getId(), evidencia.getTipoArchivo(), evidencia.getFormato(),
+                        disponible(evidencia)))
+                .toList());
         if (!incluirDatosPersonales) {
             response.setReportadoPorId(null);
             response.setReportadoPorNombre(null);
@@ -434,5 +516,4 @@ public class ReporteService {
                 .orElse(null);
     }
 
-    public record EvidenciaDescargable(Resource recurso, String tipoArchivo, String nombreArchivo) {}
 }

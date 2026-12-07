@@ -132,6 +132,78 @@ public class AccountService {
         return raw;
     }
     public String activationLink(String raw) { return frontend.replaceAll("/+$", "")+"/#/activar-cuenta?token="+java.net.URLEncoder.encode(raw,StandardCharsets.UTF_8); }
+
+    public record PasswordResetDispatch(Usuario usuario, String token) {}
+
+    //@juan david - prepara un enlace de recuperacion sin revelar si la cuenta existe.
+    @Transactional
+    public PasswordResetDispatch preparePasswordReset(String correo) {
+        correo = normalizar(correo);
+        if (correo.isBlank()) return null;
+        try {
+            validator.validar(correo);
+        } catch (RuntimeException e) {
+            return null;
+        }
+        var u = users.findIdPorCorreo(correo).flatMap(users::findParaActualizar).orElse(null);
+        if (u == null || u.getEstadoUsuario() != EstadoUsuario.VERIFICADO) return null;
+
+        var now = LocalDateTime.now(clock);
+        var anterior = tokens.findFirstByUsuarioIdAndPropositoAndUsadoEnIsNullOrderByCreadoEnDesc(
+                u.getId(), PropositoToken.RECUPERACION_CONTRASENA);
+        if (anterior.isPresent() && anterior.get().getCreadoEn().plusSeconds(60).isAfter(now)) {
+            return null;
+        }
+
+        consumirProposito(u, PropositoToken.RECUPERACION_CONTRASENA);
+        byte[] bytes = new byte[32];
+        new SecureRandom().nextBytes(bytes);
+        String raw = HexFormat.of().formatHex(bytes);
+        tokens.save(TokenVerificacion.builder()
+                .usuario(u)
+                .tokenHash(hash(raw))
+                .proposito(PropositoToken.RECUPERACION_CONTRASENA)
+                .creadoEn(now)
+                .expiraEn(now.plusMinutes(30))
+                .build());
+        return new PasswordResetDispatch(u, raw);
+    }
+
+    //@juan david - consume el token de recuperacion y cierra las sesiones anteriores.
+    @Transactional
+    public CambioContrasenia resetPassword(String raw, String nueva) {
+        var u = owner(raw);
+        var t = u == null ? null : tokens.findByTokenHash(hash(raw)).orElse(null);
+        var now = LocalDateTime.now(clock);
+        if (t == null || t.getProposito() != PropositoToken.RECUPERACION_CONTRASENA
+                || t.getUsadoEn() != null || !t.getExpiraEn().isAfter(now)
+                || u.getEstadoUsuario() != EstadoUsuario.VERIFICADO) {
+            throw new BootstrapException(HttpStatus.BAD_REQUEST, "RESET_INVALID",
+                    "El enlace de recuperacion es invalido, vencio o ya fue utilizado.");
+        }
+        PasswordPolicy.validar(nueva);
+        if (encoder.matches(nueva, u.getContraseniaHash())) {
+            throw new IllegalArgumentException("La nueva contraseña debe ser diferente a la actual.");
+        }
+        u.setContraseniaHash(encoder.encode(nueva));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        users.save(u);
+        t.setUsadoEn(now);
+        tokens.save(t);
+        consumirProposito(u, PropositoToken.RECUPERACION_CONTRASENA);
+        return new CambioContrasenia(u.getNombre(), u.getCorreoInstitucional(), now);
+    }
+
+    private void consumirProposito(Usuario u, PropositoToken proposito) {
+        var now = LocalDateTime.now(clock);
+        for (var t : tokens.findByUsuarioIdAndUsadoEnIsNull(u.getId())) {
+            if (t.getProposito() == proposito) {
+                t.setUsadoEn(now);
+                tokens.save(t);
+            }
+        }
+    }
+
     @Transactional
     public void logout(String actor,String correo) {
         if (!normalizar(actor).equals(normalizar(correo)))
@@ -139,4 +211,42 @@ public class AccountService {
         var u=users.findIdPorCorreo(normalizar(actor)).flatMap(users::findParaActualizar).orElseThrow();
         u.setTokenVersion(u.getTokenVersion()+1); users.save(u);
     }
+
+    @Transactional
+    public CambioContrasenia changePassword(String actor, String actual, String nueva) {
+        if (actual == null || actual.isBlank()) {
+            throw new IllegalArgumentException("La contraseña actual es obligatoria.");
+        }
+        var u = users.findIdPorCorreo(normalizar(actor))
+                .flatMap(users::findParaActualizar)
+                .orElseThrow(com.valley.ubicate.exception.InvalidCredentialsException::new);
+        if (!encoder.matches(actual, u.getContraseniaHash())) {
+            throw new IllegalArgumentException("La contraseña actual no es correcta.");
+        }
+        PasswordPolicy.validar(nueva);
+        if (encoder.matches(nueva, u.getContraseniaHash())) {
+            throw new IllegalArgumentException("La nueva contraseña debe ser diferente a la actual.");
+        }
+        u.setContraseniaHash(encoder.encode(nueva));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        users.save(u);
+        return new CambioContrasenia(u.getNombre(), u.getCorreoInstitucional(), LocalDateTime.now(clock));
+    }
+
+    // lady vidal - actualiza la preferencia del usuario para recibir notificaciones por correo no transaccionales
+    @Transactional
+    public com.valley.ubicate.dto.PreferenciaNotificacionResponse actualizarPreferenciaNotificaciones(
+            String actor, Boolean notificacionesActivas) {
+        if (notificacionesActivas == null) {
+            throw new IllegalArgumentException("La preferencia de notificaciones es obligatoria.");
+        }
+        var usuario = users.findIdPorCorreo(normalizar(actor))
+                .flatMap(users::findParaActualizar)
+                .orElseThrow(com.valley.ubicate.exception.InvalidCredentialsException::new);
+        usuario.setNotificacionesActivas(notificacionesActivas);
+        users.save(usuario);
+        return new com.valley.ubicate.dto.PreferenciaNotificacionResponse(usuario.getNotificacionesActivas());
+    }
+
+    public record CambioContrasenia(String nombre, String correo, LocalDateTime fecha) {}
 }

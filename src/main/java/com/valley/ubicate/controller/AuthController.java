@@ -5,6 +5,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -51,6 +52,15 @@ public class AuthController {
                 .body(authService.me(principal.getName()));
     }
 
+    // lady vidal - endpoint para que el usuario active o desactive notificaciones por correo
+    @PatchMapping("/me/preferencias-notificaciones")
+    public ResponseEntity<com.valley.ubicate.dto.PreferenciaNotificacionResponse> actualizarPreferenciaNotificaciones(
+            @Valid @RequestBody com.valley.ubicate.dto.PreferenciaNotificacionRequest request,
+            java.security.Principal principal) {
+        return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .body(authService.actualizarPreferenciaNotificaciones(principal.getName(), request));
+    }
+
     //@santiago montenegro
     //endpoint de logout, recibe el correo institucional y cierra la sesión
     //incrementando el tokenVersion, invalidando tokens JWT anteriores
@@ -58,6 +68,32 @@ public class AuthController {
     public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody LogoutRequest request, java.security.Principal principal) {
         authService.logout(principal.getName(), request.getCorreoInstitucional());
         return ResponseEntity.ok(Map.of("message", "Sesión Cerrada"));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            @Valid @RequestBody com.valley.ubicate.dto.ChangePasswordRequest request,
+            java.security.Principal principal) {
+        authService.changePassword(principal.getName(), request);
+        return ResponseEntity.ok(Map.of("message", "Contraseña actualizada correctamente."));
+    }
+
+    //@juan david - solicitud de recuperacion con respuesta generica.
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(
+            @Valid @RequestBody com.valley.ubicate.dto.ForgotPasswordRequest request) {
+        authService.requestPasswordReset(request.getCorreoInstitucional());
+        return ResponseEntity.ok(Map.of("message",
+                "Si el correo está registrado, recibirás un enlace para restablecer tu contraseña."));
+    }
+
+    //@juan david - consume el token de un solo uso y actualiza la contraseña.
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(
+            @Valid @RequestBody com.valley.ubicate.dto.ResetPasswordRequest request) {
+        authService.resetPassword(request.getToken(), request.getContraseniaNueva());
+        return ResponseEntity.ok(Map.of("message",
+                "Contraseña actualizada correctamente. Ya puedes iniciar sesión."));
     }
 
     @GetMapping("/bootstrap-status")
@@ -107,14 +143,11 @@ public class AuthController {
         <body style="margin: 0; padding: 0; background-color: #F4F6F9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; display: flex; justify-content: center; align-items: center; min-height: 100vh;">
             <div style="background-color: #FFFFFF; width: 90%%; max-width: 450px; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.1); text-align: center;">
                 <div style="background-color: %s; padding: 30px 20px;">
-                    <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; font-weight: 700;">Ubícate Univalle</h1>
+                    <h1 style="color: #FFFFFF; margin: 0; font-size: 24px; font-weight: 700;">Ubícate</h1>
                 </div>
                 <div style="padding: 40px 30px;">
                     <h2 style="color: #333333; margin-top: 0; font-size: 20px;">%s</h2>
                     <p style="color: #666666; font-size: 15px; line-height: 1.6; margin-bottom: 0;">%s</p>
-                </div>
-                <div style="background-color: #FAFAFA; padding: 15px; border-top: 1px solid #EEEEEE; font-size: 12px; color: #999999;">
-                    © Universidad del Valle - Proyecto Ubícate
                 </div>
             </div>
         </body>

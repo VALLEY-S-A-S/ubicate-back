@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -47,5 +48,37 @@ class EmailServiceTest {
         assertThat(mensaje.logoContentId()).isEqualTo(CorreoUbicatePlantilla.LOGO_CONTENT_ID);
         assertThat(envio.getEstado()).isEqualTo("ENVIADO");
         assertThat(envio.getEnviadoEn()).isNotNull();
+    }
+
+    @Test
+    void cambioContraseniaUsaLaPlantillaComunYNoExponeSecretos() throws Exception {
+        CorreoTransport transport = mock(CorreoTransport.class);
+        EnvioCorreoRepository repository = mock(EnvioCorreoRepository.class);
+        EmailService service = new EmailService(transport, repository);
+        ReflectionTestUtils.setField(service, "frontendUrl", "http://localhost:5173");
+
+        service.sendPasswordChangedEmail("Ana", "ana@correounivalle.edu.co",
+                LocalDateTime.of(2026, 11, 26, 14, 30));
+
+        ArgumentCaptor<CorreoMensaje> captor = ArgumentCaptor.forClass(CorreoMensaje.class);
+        verify(transport).enviar(captor.capture());
+        CorreoMensaje mensaje = captor.getValue();
+
+        assertThat(mensaje.destinatario()).isEqualTo("ana@correounivalle.edu.co");
+        assertThat(mensaje.asunto()).contains("actualizada");
+        assertThat(mensaje.html())
+                .contains("actualizada")
+                .contains("Seguridad")
+                .contains("26/11/2026 14:30")
+                .contains("cid:logoUbicateReserva")
+                .doesNotContain("Ingresar a")
+                .doesNotContain("Universidad del Valle")
+                .contains("Si no realizaste este cambio");
+        assertThat(mensaje.texto())
+                .contains("La contrase")
+                .doesNotContain("NuevaPassword1")
+                .doesNotContain("ActualPassword1");
+        assertThat(mensaje.logoRecurso()).isEqualTo(CorreoUbicatePlantilla.LOGO_RECURSO);
+        assertThat(mensaje.logoContentId()).isEqualTo(CorreoUbicatePlantilla.LOGO_CONTENT_ID);
     }
 }

@@ -33,10 +33,11 @@ class PermisosHttpTest {
     }
     @ParameterizedTest @ValueSource(strings={"ADMIN","ADMINISTRADOR","ESTUDIANTE","DOCENTE","TECNICO","LOGISTICA","PERSONAL"})
     void perfilSoloDelPrincipalSinSecretos(String rol) throws Exception {
-        when(auth.me(CORREO)).thenReturn(new PerfilResponse(7,"Usuario",CORREO,rol,1,null,null,null,null,null,null));
+        when(auth.me(CORREO)).thenReturn(new PerfilResponse(7,"Usuario",CORREO,rol,1,"Cali",null,null,null,null,null,null,null,true));
         mvc.perform(get("/api/auth/me").param("id","999").param("correoInstitucional","otro@correounivalle.edu.co").with(user(CORREO).roles(rol)))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store"))
                 .andExpect(jsonPath("$.id").value(7)).andExpect(jsonPath("$.rol").value(rol))
+                .andExpect(jsonPath("$.sedeId").value(1)).andExpect(jsonPath("$.sedeNombre").value("Cali"))
                 .andExpect(jsonPath("$.token").doesNotExist()).andExpect(jsonPath("$.contraseniaHash").doesNotExist())
                 .andExpect(jsonPath("$.tokenVersion").doesNotExist());
         verify(auth).me(CORREO);

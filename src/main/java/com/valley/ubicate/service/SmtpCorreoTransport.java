@@ -21,7 +21,7 @@ public class SmtpCorreoTransport implements CorreoTransport {
     }
 
     @Override
-    public void enviar(CorreoMensaje mensaje) throws Exception {
+    public synchronized void enviar(CorreoMensaje mensaje) throws Exception {
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
         if (fromName == null || fromName.isBlank()) {
@@ -30,6 +30,10 @@ public class SmtpCorreoTransport implements CorreoTransport {
             helper.setFrom(from, fromName);
         }
         helper.setTo(mensaje.destinatario());
+        //@HU-25 - copia al solicitante del formulario de Sala de sistemas
+        if (mensaje.copia() != null && !mensaje.copia().isBlank()) {
+            helper.setCc(mensaje.copia());
+        }
         helper.setSubject(mensaje.asunto());
         helper.setText(mensaje.texto(), mensaje.html());
         if (mensaje.incluirLogo()) {

@@ -1,6 +1,7 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -37,6 +38,8 @@ public class NotificacionService {
 
     private static final String PENDIENTE = "PENDIENTE";
     private static final String COMPLETADO = "COMPLETADO";
+    private static final DateTimeFormatter FECHA_REPORTE =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT);
 
     private final NotificacionReporteRepository notificacionRepository;
     private final UsuarioRepository usuarioRepository;
@@ -95,6 +98,10 @@ public class NotificacionService {
     private void enviarCorreo(NotificacionReporte notificacion) {
         try {
             Usuario destinatario = notificacion.getDestinatario();
+            // lady vidal - respeta la preferencia del usuario para no enviar correos no transaccionales
+            if (Boolean.FALSE.equals(destinatario.getNotificacionesActivas())) {
+                return;
+            }
             Reporte reporte = notificacion.getReporte();
             Espacio espacio = reporte.getEspacio();
             String ubicacion = ubicacion(espacio);
@@ -105,20 +112,23 @@ public class NotificacionService {
             detalle.put("Ubicación", ubicacion);
             detalle.put("Tipo de anomalía", reporte.getTipoAnomalia().getNombre());
             detalle.put("Descripción", reporte.getDescripcion());
+            detalle.put("Fecha del reporte", reporte.getCreadoEn() == null ? "-"
+                    : FECHA_REPORTE.format(reporte.getCreadoEn()));
             detalle.put("Reportado por", reporte.getReportadoPor().getNombre());
             String texto = "Hola " + destinatario.getNombre() + ",\n\n"
                     + "Se registró un nuevo reporte en " + ubicacion + ".\n"
                     + "Tipo: " + reporte.getTipoAnomalia().getNombre() + "\n"
                     + "Descripción: " + reporte.getDescripcion() + "\n"
+                    + "Fecha del reporte: " + (reporte.getCreadoEn() == null ? "-"
+                            : FECHA_REPORTE.format(reporte.getCreadoEn())) + "\n"
                     + "Reportado por: " + reporte.getReportadoPor().getNombre() + "\n\n"
-                    + "Ingresa a Ubícate Univalle para atenderlo.";
+                    + "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.";
             String html = CorreoUbicatePlantilla.builder("Nuevo reporte registrado")
                     .saludo("Hola " + destinatario.getNombre() + ",")
                     .introduccion("Se registró un nuevo reporte en " + ubicacion + ".")
                     .detalle("Estos son los datos del reporte:", "Información del reporte",
                             "Nuevo reporte", detalle)
-                    .nota("¿Qué sigue?", "Ingresa a Ubícate Univalle para atenderlo.")
-                    .boton("Ingresar a Ubícate", frontendUrl)
+                    .nota("¿Qué sigue?", "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.")
                     .render();
             correoTransport.enviar(CorreoUbicatePlantilla.mensaje(
                     destinatario.getCorreoInstitucional(), asunto, texto, html));
@@ -249,7 +259,7 @@ public class NotificacionService {
                 .leidaEn(notificacion.getLeidaEn())
                 .completadoPorNombre(completadoPor == null ? null : completadoPor.getNombre())
                 .completadoEn(reporte.getCompletadoEn())
-                .tieneEvidencia(evidenciaRepository.existsByReporteId(reporte.getId()))
+                .tieneEvidencia(evidenciaRepository.existsByReporteIdAndExpiradaEnIsNull(reporte.getId()))
                 .build();
     }
 }

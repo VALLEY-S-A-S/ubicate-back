@@ -107,6 +107,17 @@ class ReservaMailQueueServiceTest {
     }
 
     @Test
+    void preparar_tareaDeCancelacionSeAceptaConReservaCancelada() {
+        mail.setTipo(ReservaMailQueueService.TIPO_CANCELACION);
+        reserva.setEstado("CANCELADA");
+
+        var dispatch = service.preparar(2).orElseThrow();
+
+        assertThat(dispatch.tipo()).isEqualTo(ReservaMailQueueService.TIPO_CANCELACION);
+        assertThat(mail.getEstado()).isEqualTo("ENVIANDO");
+    }
+
+    @Test
     void preparar_reservaCanceladaCancelaTarea() {
         reserva.setEstado("CANCELADA");
 

@@ -145,7 +145,7 @@ public class AuthService {
                 .token(token)
                 .id(usuario.getId())
                 .correoInstitucional(usuario.getCorreoInstitucional())
-                .nombre(usuario.getNombre()).nombres(usuario.getNombres()).apellidos(usuario.getApellidos()).cedulaOCodigo(usuario.getCedulaOCodigo()).cargo(usuario.getCargo())
+                .nombre(usuario.getNombre()).nombres(usuario.getNombres()).apellidos(usuario.getApellidos()).cedulaOCodigo(usuario.getCedulaOCodigo()).cargo(usuario.getCargo()).documentoIdentidad(usuario.getDocumentoIdentidad())
                 .rol(usuario.getRol().getNombre())
                 .sedeId(usuario.getSede() != null ? usuario.getSede().getId() : null)
                 .codigoInstitucional(usuario.getCodigoInstitucional())
@@ -165,13 +165,47 @@ public class AuthService {
         var usuario = usuarioRepository.findByCorreoInstitucional(AccountService.normalizar(actor))
                 .orElseThrow(InvalidCredentialsException::new);
         if (!RolesUsuario.habilitado(usuario)) throw new InvalidCredentialsException();
+        // lady vidal - expone la preferencia de notificaciones por correo en el perfil
+        Boolean notificacionesActivas = usuario.getNotificacionesActivas() == null
+                ? Boolean.TRUE
+                : usuario.getNotificacionesActivas();
         return new com.valley.ubicate.dto.PerfilResponse(usuario.getId(), usuario.getNombre(),
                 usuario.getCorreoInstitucional(), usuario.getRol().getNombre(),
                 usuario.getSede() == null ? null : usuario.getSede().getId(),
-                usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(), usuario.getCedulaOCodigo(), usuario.getCargo());
+                usuario.getSede() == null ? null : usuario.getSede().getNombre(),
+                usuario.getCodigoInstitucional(), null, usuario.getNombres(), usuario.getApellidos(),
+                usuario.getCedulaOCodigo(), usuario.getCargo(), usuario.getDocumentoIdentidad(),
+                notificacionesActivas);
     }
 
     public void logout(String actor, String correo) { accounts.logout(actor, correo); }
+
+    public void changePassword(String actor, com.valley.ubicate.dto.ChangePasswordRequest request) {
+        var cambio = accounts.changePassword(actor, request.getContraseniaActual(), request.getContraseniaNueva());
+        emailService.sendPasswordChangedEmail(cambio.nombre(), cambio.correo(), cambio.fecha());
+    }
+
+    //@juan david - respuesta generica para no revelar si el correo existe.
+    public void requestPasswordReset(String correoInstitucional) {
+        var dispatch = accounts.preparePasswordReset(correoInstitucional);
+        if (dispatch != null) {
+            emailService.sendPasswordResetEmail(
+                    dispatch.usuario().getNombre(),
+                    dispatch.usuario().getCorreoInstitucional(),
+                    dispatch.token());
+        }
+    }
+
+    public void resetPassword(String token, String nuevaContrasenia) {
+        var cambio = accounts.resetPassword(token, nuevaContrasenia);
+        emailService.sendPasswordChangedEmail(cambio.nombre(), cambio.correo(), cambio.fecha());
+    }
+
+    // lady vidal - delega la actualizacion de la preferencia de notificaciones por correo
+    public com.valley.ubicate.dto.PreferenciaNotificacionResponse actualizarPreferenciaNotificaciones(
+            String actor, com.valley.ubicate.dto.PreferenciaNotificacionRequest request) {
+        return accounts.actualizarPreferenciaNotificaciones(actor, request.getNotificacionesActivas());
+    }
 
     public void register(RegisterRequest request, String bootstrapKey) {
         bootstrapService.register(request, bootstrapKey);

@@ -36,7 +36,7 @@ class ReservaMailWorkerTest {
         queue = mock(ReservaMailQueueService.class);
         correos = mock(ReservaCorreoService.class);
         worker = new ReservaMailWorker(queue, correos, 0L);
-        dispatch = new ReservaMailDispatch(2, 9, 7, "admin@correounivalle.edu.co", UUID.randomUUID());
+        dispatch = new ReservaMailDispatch(2, 9, 7, "admin@correounivalle.edu.co", UUID.randomUUID(), ReservaMailQueueService.TIPO);
         datos = datos();
     }
 
@@ -52,6 +52,21 @@ class ReservaMailWorkerTest {
 
         verify(correos).enviarOperativoEncolado(eq(datos), eq("admin@correounivalle.edu.co"));
         verify(queue).completar(dispatch, true);
+    }
+
+    @Test
+    void usaMensajeDeCancelacionSegunTipoDeTarea() throws Exception {
+        var cancelacion = new ReservaMailDispatch(2, 9, 7, "admin@correounivalle.edu.co",
+                UUID.randomUUID(), ReservaMailQueueService.TIPO_CANCELACION);
+        when(queue.candidatos()).thenReturn(List.of(2));
+        when(queue.preparar(2)).thenReturn(Optional.of(cancelacion));
+        when(queue.puedeEnviar(cancelacion)).thenReturn(true);
+        when(correos.datosDeReserva(9)).thenReturn(datos);
+
+        worker.procesar();
+
+        verify(correos).enviarCancelacionEncolada(datos, "admin@correounivalle.edu.co");
+        verify(queue).completar(cancelacion, true);
     }
 
     @Test
@@ -94,7 +109,7 @@ class ReservaMailWorkerTest {
 
     @Test
     void respetaIntervaloEntreEnvios() throws Exception {
-        var otroDispatch = new ReservaMailDispatch(3, 10, 8, "logistica@correounivalle.edu.co", UUID.randomUUID());
+        var otroDispatch = new ReservaMailDispatch(3, 10, 8, "logistica@correounivalle.edu.co", UUID.randomUUID(), ReservaMailQueueService.TIPO);
         when(queue.candidatos()).thenReturn(List.of(2, 3));
         when(queue.preparar(2)).thenReturn(Optional.of(dispatch));
         when(queue.preparar(3)).thenReturn(Optional.of(otroDispatch));
@@ -118,3 +133,4 @@ class ReservaMailWorkerTest {
                 LocalDateTime.now(), LocalDateTime.now().plusHours(1), "Clase");
     }
 }
+

@@ -21,6 +21,7 @@ import org.springframework.test.annotation.DirtiesContext;
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
 @Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class ImportacionUsuariosSinActivacionIT {
     @Autowired ImportacionUsuariosService service;
     @Autowired UsuariosExcel excel;

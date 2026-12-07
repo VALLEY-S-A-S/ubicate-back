@@ -34,7 +34,8 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
     //@esteban moreno
     //devuelve los ids de espacios con una asignacion academica vigente en la
     //fecha consultada y cuya franja (dia de semana + hora) se solapa con el
-    //rango [horaInicio, horaFin) de ese dia
+    //rango [horaInicio, horaFin) de ese dia. Solo franjas activas: una
+    //reimportacion que retiro la clase no debe seguir bloqueando el salon.
     @Query("""
             SELECT DISTINCT a.espacio.id FROM AsignacionEspacio a
             JOIN a.franja f
@@ -42,6 +43,7 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
               AND a.vigenteDesde <= :fecha
               AND a.vigenteHasta >= :fecha
               AND f.diaSemana = :diaSemana
+              AND f.activa = true
               AND f.horaInicio < :horaFin
               AND f.horaFin > :horaInicio
             """)
@@ -51,6 +53,56 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             @Param("diaSemana") Integer diaSemana,
             @Param("horaInicio") LocalTime horaInicio,
             @Param("horaFin") LocalTime horaFin);
+
+    //@HU-25 - misma consulta pero excluyendo la propia franja, para que al
+    //cambiar el salon de una clase su asignacion habitual no se compute como
+    //choque contra si misma. Las demas clases y reservas siguen contando.
+    @Query("""
+            SELECT DISTINCT a.espacio.id FROM AsignacionEspacio a
+            JOIN a.franja f
+            WHERE a.espacio.id IN :ids
+              AND a.vigenteDesde <= :fecha
+              AND a.vigenteHasta >= :fecha
+              AND f.diaSemana = :diaSemana
+              AND f.activa = true
+              AND f.horaInicio < :horaFin
+              AND f.horaFin > :horaInicio
+              AND (:franjaExcluida IS NULL OR f.id <> :franjaExcluida)
+            """)
+    List<Integer> findEspaciosOcupadosPorClases(
+            @Param("ids") List<Integer> ids,
+            @Param("fecha") LocalDate fecha,
+            @Param("diaSemana") Integer diaSemana,
+            @Param("horaInicio") LocalTime horaInicio,
+            @Param("horaFin") LocalTime horaFin,
+            @Param("franjaExcluida") Integer franjaExcluida);
+
+    //@HU-25 - horario oficial: devuelve las clases distintas de :franjaExcluida
+    //que se solapan con el rango en esos espacios, con grupo, asignatura y
+    //docente para mostrar el conflicto en el selector de candidatos.
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            JOIN FETCH a.franja f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura asig
+            JOIN FETCH g.docente doc
+            WHERE a.espacio.id IN :ids
+              AND a.vigenteDesde <= :fecha
+              AND a.vigenteHasta >= :fecha
+              AND f.diaSemana = :diaSemana
+              AND f.activa = true
+              AND f.horaInicio < :horaFin
+              AND f.horaFin > :horaInicio
+              AND f.id <> :franjaExcluida
+            ORDER BY f.horaInicio ASC
+            """)
+    List<AsignacionEspacio> findClasesSolapadas(
+            @Param("ids") List<Integer> ids,
+            @Param("fecha") LocalDate fecha,
+            @Param("diaSemana") Integer diaSemana,
+            @Param("horaInicio") LocalTime horaInicio,
+            @Param("horaFin") LocalTime horaFin,
+            @Param("franjaExcluida") Integer franjaExcluida);
 
     //@lady vidal
     //trae las asignaciones academicas de la semana (lunes a sabado) junto con
@@ -85,6 +137,20 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             @Param("horaFin") LocalTime horaFin,
             @Param("docente") String docente,
             @Param("asignatura") String asignatura);
+
+    //@HU-25 - salón habitual de una franja en una fecha concreta. Es la
+    //asignación que la clase ocupa siempre y contra la que se resuelve el
+    //doble bloqueo de un cambio puntual vigente.
+    @Query("""
+            SELECT a FROM AsignacionEspacio a
+            WHERE a.franja.id = :franjaId
+              AND a.vigenteDesde <= :fecha
+              AND a.vigenteHasta >= :fecha
+            ORDER BY a.id ASC
+            """)
+    List<AsignacionEspacio> findVigentesDeFranja(
+            @Param("franjaId") Integer franjaId,
+            @Param("fecha") LocalDate fecha);
 
     //consulta pública: la ubicación de cada franja del periodo, si la tiene.
     //Se usa un LEFT JOIN porque una clase sin salón asignado también debe

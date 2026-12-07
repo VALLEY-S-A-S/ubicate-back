@@ -1,17 +1,22 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.valley.ubicate.dto.AsignacionCandidatoDtos;
 import com.valley.ubicate.dto.AsignacionCambioRequest;
 import com.valley.ubicate.dto.GuardarAsignacionesRequest;
 import com.valley.ubicate.dto.GuardarAsignacionesResponse;
@@ -38,17 +43,20 @@ public class AsignacionEspacioService {
     private final EspacioRepository espacioRepository;
     private final UsuarioRepository usuarioRepository;
     private final PeriodoAcademicoService periodoAcademicoService;
+    private final DisponibilidadEspacioService disponibilidad;
 
     public AsignacionEspacioService(AsignacionEspacioRepository asignacionEspacioRepository,
             FranjaAcademicaRepository franjaAcademicaRepository,
             EspacioRepository espacioRepository,
             UsuarioRepository usuarioRepository,
-            PeriodoAcademicoService periodoAcademicoService) {
+            PeriodoAcademicoService periodoAcademicoService,
+            DisponibilidadEspacioService disponibilidad) {
         this.asignacionEspacioRepository = asignacionEspacioRepository;
         this.franjaAcademicaRepository = franjaAcademicaRepository;
         this.espacioRepository = espacioRepository;
         this.usuarioRepository = usuarioRepository;
         this.periodoAcademicoService = periodoAcademicoService;
+        this.disponibilidad = disponibilidad;
     }
 
     @Transactional
@@ -137,12 +145,15 @@ public class AsignacionEspacioService {
                         "El espacio no está disponible para asignación");
             }
 
-            List<Integer> ocupados = asignacionEspacioRepository
-                    .findEspaciosOcupadosPorAsignacion(
-                            List.of(espacioId), LocalDate.now(), franja.getDiaSemana(),
-                            franja.getHoraInicio(), franja.getHoraFin());
-
-            if (!ocupados.isEmpty()) {
+            //@HU-25 - se toma el candado del salón y se revisan los bloqueos
+            //duros (reservas y cambios puntuales). Las clases del horario
+            //oficial no impiden la asignación: pueden solaparse en un mismo
+            //espacio.
+            LocalDate fechaReferencia = DisponibilidadEspacioService
+                    .proximaFechaConDia(LocalDate.now(), franja.getDiaSemana());
+            espacioRepository.bloquearPorIds(List.of(espacioId));
+            if (!disponibilidad.bloqueosNoAcademicos(List.of(espacioId), fechaReferencia,
+                    franja.getHoraInicio(), franja.getHoraFin(), null).isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "El espacio ya está ocupado en ese día y horario");
             }
@@ -160,6 +171,77 @@ public class AsignacionEspacioService {
         }
 
         return creadas;
+    }
+
+    //@HU-25 - candidatos del selector "Cambiar espacio" para una franja del
+    //horario oficial: separa los salones LIBRE de los que ya tienen otra clase
+    //(SOLAPAMIENTO_ACADEMICO, seleccionable pero no libre) y omite los
+    //deshabilitados y los bloqueados por reserva o cambio puntual.
+    @Transactional(readOnly = true)
+    public AsignacionCandidatoDtos.Candidatos candidatos(Integer franjaId, Integer sedeId,
+            String correoAdministrador) {
+        if (franjaId == null || sedeId == null) {
+            throw new IllegalArgumentException("La franja y la sede son obligatorias");
+        }
+        PeriodoAcademico periodo = periodoAcademicoService.obtenerActual();
+        usuarioRepository.findByCorreoInstitucional(correoAdministrador)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Usuario administrador no encontrado"));
+        FranjaAcademica franja = franjaAcademicaRepository.findById(franjaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Franja académica no encontrada"));
+        validarPeriodo(franja, periodo);
+
+        LocalDate fecha = DisponibilidadEspacioService
+                .proximaFechaConDia(LocalDate.now(), franja.getDiaSemana());
+        List<Espacio> espacios = new ArrayList<>(espacioRepository
+                .filtrarEspaciosParaHorario(sedeId, null, null, null, null));
+        espacios.sort(Comparator.comparing(Espacio::getNombre,
+                Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)));
+        List<Integer> ids = espacios.stream().map(Espacio::getId).toList();
+
+        Set<Integer> bloqueados = disponibilidad.bloqueosNoAcademicos(
+                ids, fecha, franja.getHoraInicio(), franja.getHoraFin(), franja.getId());
+        Map<Integer, List<AsignacionEspacio>> solapadas = asignacionEspacioRepository
+                .findClasesSolapadas(ids, fecha, franja.getDiaSemana(),
+                        franja.getHoraInicio(), franja.getHoraFin(), franja.getId())
+                .stream().collect(Collectors.groupingBy(a -> a.getEspacio().getId()));
+
+        List<AsignacionCandidatoDtos.CandidatoEspacio> candidatos = new ArrayList<>();
+        for (Espacio espacio : espacios) {
+            if (espacio.getEstado() != EstadoEspacio.DISPONIBLE
+                    || bloqueados.contains(espacio.getId())) {
+                continue;
+            }
+            List<AsignacionCandidatoDtos.ConflictoClase> conflictos = solapadas
+                    .getOrDefault(espacio.getId(), List.of()).stream()
+                    .map(AsignacionEspacioService::aConflicto)
+                    .toList();
+            candidatos.add(new AsignacionCandidatoDtos.CandidatoEspacio(
+                    espacio.getId(), espacio.getCodigo(), espacio.getNombre(),
+                    espacio.getTipoEspacio() == null ? null : espacio.getTipoEspacio().getNombre(),
+                    espacio.getPiso() == null || espacio.getPiso().getBloque() == null
+                            ? null : espacio.getPiso().getBloque().getNombre(),
+                    espacio.getPiso() == null ? null : espacio.getPiso().getNumero(),
+                    conflictos.isEmpty() ? "LIBRE" : "SOLAPAMIENTO_ACADEMICO",
+                    conflictos));
+        }
+        return new AsignacionCandidatoDtos.Candidatos(franjaId, fecha,
+                franja.getDiaSemana(), franja.getHoraInicio(), franja.getHoraFin(),
+                candidatos);
+    }
+
+    private static AsignacionCandidatoDtos.ConflictoClase aConflicto(AsignacionEspacio a) {
+        var grupo = a.getFranja().getGrupo();
+        return new AsignacionCandidatoDtos.ConflictoClase(
+                a.getFranja().getId(),
+                grupo.getAsignatura().getNombre(),
+                grupo.getAsignatura().getCodigo(),
+                grupo.getCodigo(),
+                grupo.getDocente().getNombre(),
+                a.getFranja().getDiaSemana(),
+                a.getFranja().getHoraInicio(),
+                a.getFranja().getHoraFin());
     }
 
     private void validarPeriodo(FranjaAcademica franja, PeriodoAcademico periodo) {

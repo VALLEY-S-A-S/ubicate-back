@@ -18,10 +18,10 @@ public interface EnvioCorreoRepository extends JpaRepository<EnvioCorreo, Intege
     @org.springframework.data.jpa.repository.Query(value = """
         select id from (
           select id, proximo_intento_en as vence from envio_correo
-          where procesamiento_async and tipo = 'RESERVA_OPERATIVA' and estado = 'PENDIENTE' and proximo_intento_en <= :ahora
+          where procesamiento_async and tipo in ('RESERVA_OPERATIVA', 'RESERVA_CANCELACION') and estado = 'PENDIENTE' and proximo_intento_en <= :ahora
           union all
           select id, bloqueado_hasta as vence from envio_correo
-          where procesamiento_async and tipo = 'RESERVA_OPERATIVA' and estado = 'ENVIANDO' and bloqueado_hasta <= :ahora
+          where procesamiento_async and tipo in ('RESERVA_OPERATIVA', 'RESERVA_CANCELACION') and estado = 'ENVIANDO' and bloqueado_hasta <= :ahora
         ) tareas order by vence, id limit 10
         """, nativeQuery = true)
     java.util.List<Integer> findCandidatosReserva(@org.springframework.data.repository.query.Param("ahora") java.time.LocalDateTime ahora);

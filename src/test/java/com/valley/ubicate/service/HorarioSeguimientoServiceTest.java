@@ -79,6 +79,8 @@ class HorarioSeguimientoServiceTest {
     private PeriodoAcademicoService periodos;
     @Mock
     private UsuarioRepository usuarios;
+    @Mock
+    private DisponibilidadEspacioService disponibilidad;
     @Captor
     private ArgumentCaptor<Iterable<Matricula>> nuevasMatriculas;
 
@@ -94,7 +96,7 @@ class HorarioSeguimientoServiceTest {
     //servicio con el reloj fijado en America/Bogota para controlar "hoy"
     private HorarioSeguimientoService nuevoServicio(Clock reloj) {
         return new HorarioSeguimientoService(matriculas, grupos, franjas,
-                asignaciones, periodos, usuarios, reloj);
+                asignaciones, periodos, usuarios, disponibilidad, reloj);
     }
 
     private static Clock reloj(int anio, int mes, int dia, int hora, int minuto) {

@@ -54,6 +54,26 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
     Optional<FranjaAcademica> findByGrupoIdAndDiaSemanaAndHoraInicioAndHoraFin(
             Integer grupoId, Integer diaSemana, LocalTime horaInicio, LocalTime horaFin);
 
+    // franjas que siguen vigentes de un grupo; una reimportación desactiva las
+    // que ya no aparecen en el archivo y sus eventos dejan de aplicarse.
+    List<FranjaAcademica> findByGrupoIdAndActivaTrue(Integer grupoId);
+
+    //@HU-25 - franjas activas de un docente en el periodo, para preparar la
+    //próxima ocurrencia de cada clase antes de pedir el cambio de salón.
+    @Query("""
+            SELECT f FROM FranjaAcademica f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura a
+            WHERE g.docente.id = :docenteId
+              AND g.periodo.id = :periodoId
+              AND f.activa = true
+              AND f.diaSemana BETWEEN 1 AND 6
+            ORDER BY f.diaSemana ASC, f.horaInicio ASC, f.id ASC
+            """)
+    List<FranjaAcademica> findActivasDelDocente(
+            @Param("docenteId") Integer docenteId,
+            @Param("periodoId") Integer periodoId);
+
     //consulta pública: todas las franjas del periodo con sus datos académicos,
     //sin filtrar por usuario ni por matrícula.
     @Query("""

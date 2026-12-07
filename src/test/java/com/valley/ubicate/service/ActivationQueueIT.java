@@ -5,8 +5,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import com.valley.ubicate.config.TestDatabaseResetConfig;
 import com.valley.ubicate.dto.ActivateRequest;
-import jakarta.mail.Session;
-import jakarta.mail.internet.MimeMessage;
 import java.time.*;
 import java.util.*;
 import java.util.concurrent.*;
@@ -14,11 +12,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.*;
-import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.*;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.transaction.support.*;
 
@@ -30,6 +25,7 @@ import org.springframework.transaction.support.*;
     "jwt.secret=clave-jwt-solo-pruebas-no-usar-en-produccion"})
 @Import(TestDatabaseResetConfig.class)
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class ActivationQueueIT {
     @TestConfiguration static class Config {
         @Bean @Primary TestClock testClock() { return new TestClock(); }
@@ -47,15 +43,16 @@ class ActivationQueueIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired TestClock clock;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
-    @MockBean JavaMailSender smtp;
+    //@HU-25 - el perfil test usa transporte en memoria: sin red y sin SMTP
+    @Autowired InMemoryCorreoTransport correos;
     int userId;
     int mailId;
     @BeforeEach void fixture() {
+        correos.limpiar();
         jdbc.update("insert into usuario(rol_id,sede_id,nombre,correo_institucional,contrasenia_hash,estado_usuario,requiere_definir_contrasenia) select r.id,s.id,'Fixture','fixture@correounivalle.edu.co','hash-no-login','CREADO',true from rol r cross join sede s where r.nombre='ESTUDIANTE' and s.nombre='Palmira'");
         userId=jdbc.queryForObject("select id from usuario",Integer.class);
         jdbc.update("insert into envio_correo(destinatario_id,tipo,estado,procesamiento_async,creado_en,proximo_intento_en) values (?,'ACTIVACION','PENDIENTE',true,?,?)", userId, now(), now());
         mailId=jdbc.queryForObject("select id from envio_correo",Integer.class);
-        when(smtp.createMimeMessage()).thenAnswer(invocation -> new MimeMessage(Session.getInstance(new Properties())));
     }
     LocalDateTime now() { return LocalDateTime.now(clock); }
     String estado() { return jdbc.queryForObject("select estado from envio_correo where id=?",String.class,mailId); }
@@ -63,25 +60,23 @@ class ActivationQueueIT {
     String raw(ActivationDispatch dispatch) { return dispatch.enlace().split("token=",2)[1]; }
     @Test void tokenConfirmadoAntesDeSmtpYCorreoPermiteActivar() throws Exception {
         var token=new AtomicReference<String>();
-        doAnswer(invocation -> {
+        correos.observar(mensaje -> {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive()).isFalse();
             assertThat(estado()).isEqualTo("ENVIANDO");
-            var message=(MimeMessage)invocation.getArgument(0); message.saveChanges();
-            var text=ActivationMailSenderTest.contenido(message,"text/plain");
-            var matcher=java.util.regex.Pattern.compile("token=([0-9a-f]{64})").matcher(text);
+            var matcher=java.util.regex.Pattern.compile("token=([0-9a-f]{64})").matcher(mensaje.texto());
             assertThat(matcher.find()).isTrue(); token.set(matcher.group(1));
             assertThat(jdbc.queryForObject("select token_hash from token_verificacion where usado_en is null",String.class)).isEqualTo(AccountService.hash(token.get())).isNotEqualTo(token.get());
-            return null;
-        }).when(smtp).send(any(MimeMessage.class));
+        });
         worker.procesar();
         assertThat(estado()).isEqualTo("ENVIADO");assertThat(intentos()).isEqualTo(1);
+        assertThat(correos.enviados()).hasSize(1);
         assertThat(jdbc.queryForObject("select enviado_en from envio_correo where id=?",LocalDateTime.class,mailId)).isEqualTo(now());
         assertThat(jdbc.queryForObject("select intento_id from envio_correo where id=?",UUID.class,mailId)).isNull();
         accounts.activate(ActivateRequest.builder().token(token.get()).contrasenia("NuevaPassword1").build());
         assertThat(jdbc.queryForObject("select estado_usuario from usuario where id=?",String.class,userId)).isEqualTo("VERIFICADO");
     }
     @Test void tresFallosAplicanBackoffYTerminanSinFiltrarError() {
-        doThrow(new MailSendException("token=secreto-no-guardar")).when(smtp).send(any(MimeMessage.class));
+        correos.fallar(true);
         worker.procesar();assertThat(intentos()).isEqualTo(1);assertThat(estado()).isEqualTo("PENDIENTE");
         assertThat(jdbc.queryForObject("select proximo_intento_en from envio_correo where id=?",LocalDateTime.class,mailId)).isEqualTo(now().plusMinutes(1));
         worker.procesar();assertThat(intentos()).isEqualTo(1);
@@ -92,7 +87,8 @@ class ActivationQueueIT {
         assertThat(jdbc.queryForObject("select error from envio_correo where id=?",String.class,mailId)).isEqualTo("SMTP_ERROR");
         assertThat(jdbc.queryForObject("select count(*) from token_verificacion",Integer.class)).isEqualTo(3);
         assertThat(jdbc.queryForObject("select count(*) from token_verificacion where usado_en is null",Integer.class)).isEqualTo(1);
-        verify(smtp,times(3)).send(any(MimeMessage.class));
+        assertThat(correos.intentos()).isEqualTo(3);
+        assertThat(correos.enviados()).isEmpty();
     }
     @Test void dosReservasConcurrentesSoloUnaEmiteToken() throws Exception {
         var start=new CountDownLatch(1);
@@ -119,18 +115,18 @@ class ActivationQueueIT {
         assertThat(queue.preparar(mailId)).isEmpty();assertThat(estado()).isEqualTo("FALLIDO");assertThat(intentos()).isEqualTo(3);
         assertThat(jdbc.queryForObject("select count(*) from token_verificacion",Integer.class)).isEqualTo(3);
         assertThat(jdbc.queryForObject("select error from envio_correo where id=?",String.class,mailId)).isEqualTo("RESERVA_VENCIDA");
-        verifyNoInteractions(smtp);
+        assertThat(correos.enviados()).isEmpty();
     }
     @Test void activacionCancelaReservaYRespuestaTardiaNoLaReabre() {
         var dispatch=queue.preparar(mailId).orElseThrow();
         accounts.activate(ActivateRequest.builder().token(raw(dispatch)).contrasenia("NuevaPassword1").build());
         assertThat(queue.puedeEnviar(dispatch)).isFalse();queue.completar(dispatch,true);
-        assertThat(estado()).isEqualTo("CANCELADO");assertThat(queue.candidatos()).isEmpty();verifyNoInteractions(smtp);
+        assertThat(estado()).isEqualTo("CANCELADO");assertThat(queue.candidatos()).isEmpty();        assertThat(correos.enviados()).isEmpty();
     }
     @Test void suspensionAntesDeSmtpCancelaTarea() {
         var dispatch=queue.preparar(mailId).orElseThrow();jdbc.update("update usuario set estado_usuario='SUSPENDIDO' where id=?",userId);
         assertThat(queue.puedeEnviar(dispatch)).isFalse();assertThat(estado()).isEqualTo("CANCELADO");
-        queue.completar(dispatch,false);assertThat(estado()).isEqualTo("CANCELADO");verifyNoInteractions(smtp);
+        queue.completar(dispatch,false);assertThat(estado()).isEqualTo("CANCELADO");        assertThat(correos.enviados()).isEmpty();
     }
     @Test void falloAlReservarRevierteTokenConsumidoYTokenNuevo() {
         String anterior="ab".repeat(32);
@@ -141,13 +137,13 @@ class ActivationQueueIT {
         assertThat(estado()).isEqualTo("PENDIENTE");assertThat(intentos()).isZero();
         assertThat(jdbc.queryForObject("select count(*) from token_verificacion",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select usado_en from token_verificacion where token_hash=?",LocalDateTime.class,AccountService.hash(anterior))).isNull();
-        verifyNoInteractions(smtp);
+        assertThat(correos.enviados()).isEmpty();
     }
     @Test void historicosOtrosTiposYReservasVigentesNoSeSeleccionan() {
         jdbc.update("update envio_correo set procesamiento_async=false where id=?",mailId);
         jdbc.update("insert into envio_correo(destinatario_id,tipo,estado,procesamiento_async,proximo_intento_en) values (?,'RESERVA','PENDIENTE',true,?)",userId,now());
         assertThat(queue.candidatos()).isEmpty();assertThat(queue.preparar(mailId)).isEmpty();worker.procesar();
-        assertThat(estado()).isEqualTo("PENDIENTE");verifyNoInteractions(smtp);
+        assertThat(estado()).isEqualTo("PENDIENTE");        assertThat(correos.enviados()).isEmpty();
     }
     @Test void skipLockedNoEsperaUsuarioOcupado() throws Exception {
         var locked=new CountDownLatch(1);var release=new CountDownLatch(1);

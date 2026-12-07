@@ -504,3 +504,94 @@ requiere migración; también sirve para enlaces enviados previamente.
 `ActivationInfoTest` y `BootstrapHttpTest` cubren contrato, errores y ausencia
 de modificaciones. `AccountIT` comprueba consulta repetida, activación posterior
 y rechazo sin correo después de usar o vencer el enlace.
+
+## HU-25: cambios de salón, horarios por fecha y notificaciones
+
+El horario recurrente conserva su asignación normal. Los eventos `CAMBIO` y
+`CANCELACION` afectan una sola ocurrencia; para una pareja `(franja_id,
+fecha_clase)` prevalece el evento con mayor `id`. La operación de cambio solo
+acepta la próxima ocurrencia futura, calculada en `America/Bogota`; no modifica
+el día ni las horas de la franja.
+
+### Consultar horarios por fecha
+
+- `GET /api/horarios/publicos?fecha=YYYY-MM-DD` calcula la ubicación efectiva
+  para cada clase de la semana que contiene esa fecha. `diaSemana`, `hoy`, los
+  filtros de texto y la paginación siguen disponibles.
+- `GET /api/horarios/mios?fecha=YYYY-MM-DD` consulta la ocurrencia de ese día
+  del usuario autenticado. Si se omite `fecha`, se conserva el comportamiento
+  anterior: hoy en Bogotá o la próxima ocurrencia de `diaSemana`.
+- Sin `fecha`, el horario público mantiene el comportamiento recurrente anterior.
+
+En las respuestas, `salon` es el salón efectivo de la fecha consultada,
+`salonHabitual` conserva el de la asignación recurrente, `fechaClase` señala la
+ocurrencia y `cambioPuntualActivo` indica si esa ubicación es una excepción.
+La app móvil puede navegar semanas; no hay notificaciones push.
+
+### Cambiar o cancelar una ocurrencia
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/api/horarios/mios/proximas` | Próxima clase modificable por franja del docente. |
+| POST | `/api/horarios/mios/{franjaId}/cambio-puntual` | Body `{"espacioId":213}`; el servidor calcula fecha y horario. |
+| POST | `/api/horarios/mios/{franjaId}/cambio-puntual/cancelacion` | Restaura el salón habitual de esa fecha. |
+
+El cambio verifica que la franja pertenezca al docente autenticado. Los salones
+habitual y destino se bloquean durante la operación; al cancelar, el salón
+nuevo se libera y el habitual sigue ocupado. Reservar cualquiera de los salones
+bloqueados responde conflicto. Solicitar Sala de sistemas como destino devuelve
+`REQUIERE_FORMULARIO_SALA_SISTEMAS`.
+
+### Formulario de Sala de sistemas y correo
+
+`POST /api/solicitudes/sala-sistemas` envía una solicitud externa; **no crea
+una reserva ni modifica el horario**. `tipoSolicitud` acepta `RESERVA` o
+`CAMBIO_CLASE`. Para `CAMBIO_CLASE`, el backend comprueba que `franjaId`
+pertenezca al docente autenticado y que fecha y horas coincidan con su próxima
+ocurrencia. Una reserva directa de Sala de sistemas responde 409 con
+`REQUIERE_FORMULARIO_SALA_SISTEMAS`. El correo se dirige al destinatario de
+entorno con copia al solicitante autenticado.
+
+La descripción se normaliza a una línea, se eliminan controles, se limita a
+500 caracteres y se escapa al generar HTML. El límite es de **5 solicitudes
+por usuario cada 10 minutos**, aplicado en memoria por proceso; se reinicia al
+reiniciar el backend y no se comparte entre réplicas.
+
+Los correos de cambio/cancelación se envían después del commit
+(`@TransactionalEventListener(AFTER_COMMIT)`): un fallo no revierte el evento y
+se registra para reenvío manual. No se usa la cola V25 porque está acoplada a
+`Reserva` y no admite destinatario externo ni CC.
+
+`UBICATE_SALA_SISTEMAS_DESTINATARIO` es el único origen del destinatario y no
+tiene valor por defecto. En `prod`, la aplicación falla al arrancar si falta;
+en otros perfiles el endpoint responde 503 `CONFIGURACION_SALA_SISTEMAS`.
+Configura las variables localmente (no versionarlas):
+
+```properties
+UBICATE_SALA_SISTEMAS_DESTINATARIO=solicitudes-test@example.com
+MAIL_HOST=sandbox.smtp.mailtrap.io
+MAIL_PORT=2525
+MAIL_USERNAME=<usuario SMTP del inbox Sandbox>
+MAIL_PASSWORD=<contraseña SMTP del inbox Sandbox>
+MAILTRAP=
+```
+
+| Perfil | Transporte |
+| --- | --- |
+| `test` | `InMemoryCorreoTransport`: captura en memoria y sin red; no crea `SmtpCorreoTransport`. |
+| `dev` y otros perfiles no productivos | SMTP Sandbox de Mailtrap. Se exige exactamente `sandbox.smtp.mailtrap.io`; el token API `MAILTRAP` no se usa fuera de producción. |
+| `prod` | Mailtrap API cuando hay token `MAILTRAP`; si no, SMTP explícito de producción. Falla al arrancar si solo está configurado el host sandbox. |
+
+Las pruebas usan `solicitudes-test@example.com`; no configures direcciones
+personales o reales en tests.
+
+### Verificación
+
+```powershell
+.\mvnw.cmd test
+.\mvnw.cmd -Ppostgres-it verify
+```
+
+El perfil `postgres-it` ejecuta Testcontainers con PostgreSQL e incluye
+`AutorizacionIT`, migración, concurrencia, endpoints y correos simulados.
+Requiere Docker accesible; ninguna IT de correo envía mensajes reales.

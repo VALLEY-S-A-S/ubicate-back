@@ -21,6 +21,7 @@ import org.springframework.test.annotation.DirtiesContext;
 @Import(TestDatabaseResetConfig.class)
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @DirtiesContext(classMode=DirtiesContext.ClassMode.BEFORE_EACH_TEST_METHOD)
+@org.springframework.test.context.ActiveProfiles("test")
 class AccountIT {
     @Autowired AccountService accounts;
     @Autowired AuthService auth;
