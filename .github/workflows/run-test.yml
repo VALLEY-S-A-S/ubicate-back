@@ -28,4 +28,16 @@ jobs:
         run: chmod +x ./mvnw
 
       - name: Run tests
-        run: ./mvnw -Ppostgres-it verify
+        run: ./mvnw -B clean -Ppostgres-it verify
+
+  push-sql:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate PostgreSQL binaries
+        run: |
+          for pg_bin in /usr/lib/postgresql/*/bin; do
+            echo "$pg_bin" >> "$GITHUB_PATH"
+          done
+      - name: Verify push SQL on isolated PostgreSQL
+        run: python3 -m unittest discover -s tools/tests -p test_push_migration.py -v

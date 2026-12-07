@@ -526,7 +526,7 @@ el día ni las horas de la franja.
 En las respuestas, `salon` es el salón efectivo de la fecha consultada,
 `salonHabitual` conserva el de la asignación recurrente, `fechaClase` señala la
 ocurrencia y `cambioPuntualActivo` indica si esa ubicación es una excepción.
-La app móvil puede navegar semanas; no hay notificaciones push.
+La app móvil puede navegar semanas; los avisos push opcionales se describen más abajo.
 
 ### Cambiar o cancelar una ocurrencia
 
@@ -595,3 +595,113 @@ personales o reales en tests.
 El perfil `postgres-it` ejecuta Testcontainers con PostgreSQL e incluye
 `AutorizacionIT`, migración, concurrencia, endpoints y correos simulados.
 Requiere Docker accesible; ninguna IT de correo envía mensajes reales.
+
+## Notificaciones móviles con Firebase
+
+Rama: `feature/firebase-notificaciones-back` (base `dev`). Requiere V37,
+`feature/firebase-notificaciones-movil` y un proyecto Firebase compartido con Android.
+Web no requiere cambios. Se conservan los correos y el historial REST.
+
+1. Crear un proyecto Firebase de pruebas y habilitar Cloud Messaging API (HTTP v1).
+2. Registrar Android `com.valley.ubicate` y entregar su `google-services.json`
+   al repositorio móvil. Producción debe usar un proyecto separado.
+3. Configurar en el servidor `FIREBASE_PROJECT_ID` y Application Default Credentials.
+   En despliegues con identidad de servicio, otorgar permisos de envío FCM a esa
+   identidad; localmente `GOOGLE_APPLICATION_CREDENTIALS` puede apuntar a un archivo
+   privado de cuenta de servicio. Nunca versionar ese archivo ni enviarlo al cliente.
+4. Aplicar la migración al desplegar backend; inicialmente usar
+   `FIREBASE_PUSH_ENABLED=false`. Activar únicamente después de configurar Android.
+
+### Credencial del servidor en Railway
+
+El backend admite `FIREBASE_CREDENTIALS_JSON` para cargar una cuenta de servicio
+directamente desde una variable secreta, sin crear un archivo en el contenedor.
+En el servicio backend, configurar:
+
+```dotenv
+FIREBASE_PROJECT_ID=ubicate-produccion
+FIREBASE_PUSH_ENABLED=true
+```
+
+Crear por separado `FIREBASE_CREDENTIALS_JSON` y pegar como valor **el contenido
+completo** del JSON descargado de Firebase Admin SDK. No pegar la ruta del archivo,
+no convertirlo a Base64 y conservar los `\n` del campo `private_key` tal como aparecen
+en el JSON original. Marcar esta variable como **Seal** desde su menú en Railway.
+La clave no se versiona, no se incorpora al APK y no se imprime en logs.
+
+Dejar `GOOGLE_APPLICATION_CREDENTIALS` sin definir cuando se usa el JSON inline.
+Configurar ambas fuentes hace fallar el arranque para evitar una identidad ambigua.
+La cuenta de servicio debe pertenecer a `FIREBASE_PROJECT_ID`; una discrepancia
+también hace fallar el arranque. Sin fuentes explícitas se conservan las ADC locales
+o del entorno. Los errores de parseo del JSON inline no incluyen su contenido.
+
+Desplegar primero la versión de esta rama que admite la nueva variable; la versión
+anterior solo carga credenciales desde archivo o ADC. Mantener push deshabilitado
+durante la preparación y activarlo al aplicar conjuntamente las variables válidas.
+El nuevo `google-services.json` Android debe pertenecer al mismo proyecto. Recompilar
+e instalar el APK apuntando a la URL del backend Railway; el APK previo de pruebas
+locales usa otro proyecto y localhost, por lo que no valida este despliegue.
+
+Railway permite guardar secretos en variables de servicio y sellarlos desde su
+menú: [documentación de variables](https://docs.railway.com/variables).
+
+`PUT /api/dispositivos-push/{UUID}` recibe `{"token":"<token FCM>"}` y devuelve
+`{"vinculoId":"<UUID>"}`. Usa el JWT del usuario, deriva la propiedad del principal
+validado y comprueba la versión JWT bajo bloqueo. `DELETE` desvincula la instalación
+propia y responde 204. Con push desactivado el PUT responde 503.
+Los nuevos GET `/api/notificaciones/{id}` y `/api/notificaciones/reservas/{id}`
+consultan avisos propios sin modificar su estado de lectura.
+
+V37 añade `dispositivo_push` y `envio_push`. Las notificaciones y su cola se guardan
+en la transacción de negocio; un fallo Firebase no revierte reservas ni reportes.
+La cola entrega un mensaje de datos por vínculo activo, reclama tareas con
+`FOR UPDATE SKIP LOCKED`, recupera bloqueos vencidos en dos minutos y realiza hasta
+tres intentos (esperas de uno y cinco minutos, ampliadas por Retry-After).
+UNREGISTERED desactiva el dispositivo. No se reenvía historial al registrar tokens.
+Los estados ENVIADO indican aceptación por FCM, no recepción confirmada.
+
+El trabajador comprueba preferencias, estado de cuenta, versión y vencimiento de
+sesión, propiedad, rol y sede. Los recordatorios vencen al inicio de la reserva;
+los demás avisos tienen vigencia máxima de 24 horas. Los correos usan sus canales
+anteriores. Cambios de aula, aseo y reporte completado no generan push en esta versión.
+Desactivar `FIREBASE_PUSH_ENABLED` detiene el procesamiento; los envíos pendientes
+siguen sujetos a su vencimiento al reactivar. No borrar las tablas para desactivar.
+
+Validación sin credenciales: `python -m unittest discover -s tools/tests -p test_push_migration.py -v`. El conjunto SQL usa
+PostgreSQL aislado sin sockets. `PushWorkerTest` usa un transporte simulado y cubre
+aceptación, reintentos e invalidación. Ejecutar también `./mvnw -Ppostgres-it verify`.
+Para validar entrega real, generar cada evento desde la aplicación usando cuentas
+de pruebas, comprobar segundo plano/Doze y abrir el aviso en Android.
+
+### Continuación Firebase: validación antes de activar
+
+La migración push es V37. Antes de aplicarla, comprobar que `flyway_schema_history`
+no contenga una antigua V30 o V36 de Firebase; si aparece, reconciliar ese entorno
+antes de continuar. No modificar migraciones publicadas ni ejecutar `flyway repair` a ciegas.
+
+Backend y móvil deben utilizar el mismo proyecto Firebase. Mantener push deshabilitado
+hasta configurar ambos y comprobar recepción en un dispositivo. Las bandejas REST
+siguen disponibles cuando el envío está deshabilitado. `ENVIADO` indica aceptación
+por FCM, no recepción confirmada.
+
+Con `PUSH_ENABLED=true`, FCM sustituye los avisos periódicos de reservas y reportes
+por atender. Los recordatorios locales de clases y cambios de estado de reportes
+se conservan. Sin configuración Firebase, debug conserva el mecanismo previo.
+
+Comprobar los cinco eventos en primer plano, segundo plano, Doze y proceso terminado,
+además de permisos rechazados, token renovado, cambio de cuenta, sesión vencida,
+logout sin conexión y aviso inexistente. No considerar la validación automática
+como prueba de entrega real. Para revertir el envío, desactivar `FIREBASE_PUSH_ENABLED`;
+la app configurada seguirá consultando las bandejas, sin activar respaldo periódico.
+
+### Colisión de numeración resuelta al actualizar dev
+
+`V36__evidencia_expiracion.sql` pertenece a dev y se conserva. Firebase utiliza
+`V37__firebase_push.sql`, con el mismo contenido SQL que su versión de feature
+anterior. CI comprueba que las versiones Flyway sean únicas antes de ejecutar IT.
+
+Antes de arrancar esta versión sobre una base existente, revisar
+`flyway_schema_history`. Si esa base ya aplicó la antigua V36 Firebase (como la
+base local de las pruebas manuales), necesita reconciliación específica; no basta
+renombrar el archivo y no se debe ejecutar repair o borrar historial a ciegas.
+Las pruebas automáticas usan bases temporales nuevas y no modifican esa base local.

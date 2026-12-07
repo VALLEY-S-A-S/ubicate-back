@@ -48,6 +48,11 @@ public class NotificacionController {
                 notificacionService.contarNoLeidas(authentication.getName())));
     }
 
+    @GetMapping("/{id}")
+    public ResponseEntity<NotificacionReporteResponse> obtener(@PathVariable Integer id, Authentication authentication) {
+        return ResponseEntity.ok(notificacionService.obtener(id, authentication.getName()));
+    }
+
     @PatchMapping("/{id}/leer")
     public ResponseEntity<NotificacionReporteResponse> marcarLeida(@PathVariable Integer id,
             Authentication authentication) {

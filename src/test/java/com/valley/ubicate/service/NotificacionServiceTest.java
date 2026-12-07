@@ -39,6 +39,8 @@ class NotificacionServiceTest {
     @Mock
     private CorreoTransport correoTransport;
 
+    @Mock private com.valley.ubicate.push.PushQueue pushQueue;
+
     @InjectMocks
     private NotificacionService service;
 
@@ -59,6 +61,11 @@ class NotificacionServiceTest {
         when(usuarioRepository.findNotificables(1, RolesUsuario.REPORTES_ATENCION, 2))
                 .thenReturn(List.of(tecnico));
 
+        org.mockito.Mockito.doAnswer(invocation -> {
+            java.util.List<com.valley.ubicate.model.NotificacionReporte> avisos = invocation.getArgument(0);
+            avisos.forEach(n -> n.setId(1));
+            return avisos;
+        }).when(notificacionRepository).saveAllAndFlush(any());
         service.crearParaReporte(reporte);
 
         ArgumentCaptor<CorreoMensaje> captor = ArgumentCaptor.forClass(CorreoMensaje.class);
@@ -77,6 +84,6 @@ class NotificacionServiceTest {
         assertThat(mensaje.texto()).contains("Fecha del reporte: 30/11/2026 19:30",
                 "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.");
         assertThat(mensaje.incluirLogo()).isTrue();
-        verify(notificacionRepository).saveAll(any());
+        verify(notificacionRepository).saveAllAndFlush(any());
     }
 }
