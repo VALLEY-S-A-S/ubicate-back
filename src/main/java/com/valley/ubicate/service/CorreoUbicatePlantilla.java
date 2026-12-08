@@ -275,8 +275,11 @@ public final class CorreoUbicatePlantilla {
                       <td valign="top" style="width:34%;padding:11px 14px 11px 0;border-bottom:1px solid #F1F5F9;font-size:13px;line-height:20px;font-weight:bold;color:#374151;">__FILA_ETIQUETA__</td>
                       <td valign="top" style="padding:11px 0;border-bottom:1px solid #F1F5F9;font-size:13px;line-height:20px;color:#111827;">__FILA_VALOR__</td>
                     </tr>
-                    """.replace("__FILA_ETIQUETA__", esc(etiqueta))
-                    .replace("__FILA_VALOR__", esc(valor == null ? "No registrado" : valor)));
+                    """
+                    .replace("__FILA_ETIQUETA__", esc(etiqueta))
+                    //@HU-25 - los valores con saltos de línea se renderizan como <br>
+                    .replace("__FILA_VALOR__", esc(valor == null ? "No registrado" : valor)
+                            .replace("\n", "<br>")));
         });
         return filas.toString();
     }

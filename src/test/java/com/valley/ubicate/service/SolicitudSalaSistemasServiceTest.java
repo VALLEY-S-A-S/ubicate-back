@@ -239,13 +239,20 @@ class SolicitudSalaSistemasServiceTest {
         var captor = ArgumentCaptor.forClass(CorreoMensaje.class);
         verify(transporte).enviar(captor.capture());
         CorreoMensaje enviado = captor.getValue();
-        assertThat(enviado.texto()).contains("Información suministrada:")
-                .contains("Asignatura y programa: Ing. de Sistemas")
-                .contains("No. estudiantes: 25")
-                .contains("Requerimiento/Software: Python 3.12");
+        //saludo por rol, sin nombre propio
+        assertThat(enviado.texto()).startsWith("Hola, coordinador.");
+        assertThat(enviado.html()).contains("Hola, coordinador.");
+        //cada dato del formulario en su propia línea
+        assertThat(enviado.texto()).contains("Información suministrada:\n"
+                + "Asignatura y programa: Ing. de Sistemas\n"
+                + "No. estudiantes: 25\n"
+                + "Requerimiento/Software: Python 3.12");
+        assertThat(enviado.html()).contains(
+                "Asignatura y programa: Ing. de Sistemas<br>"
+                        + "No. estudiantes: 25<br>"
+                        + "Requerimiento/Software: Python 3.12");
         assertThat(enviado.texto()).contains("Ana Torres")
                 .contains("DOCENTE");
-        assertThat(enviado.html()).contains("Asignatura y programa: Ing. de Sistemas");
     }
 
     private void stubSolicitanteYEspacio() {
