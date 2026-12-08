@@ -128,14 +128,17 @@ public class SolicitudSalaSistemasService implements InitializingBean {
                 + (solicitante.getRol() == null || solicitante.getRol().getNombre() == null
                         ? ""
                         : " · " + solicitante.getRol().getNombre());
-        String texto = "Hola,\n\n"
+        //@HU-25 - cada dato del formulario en su propia línea: el móvil los
+        //une con " | " y aquí se convierten en saltos de línea reales.
+        String descripcionLineas = descripcion.replace(" | ", "\n");
+        String texto = "Hola, coordinador.\n\n"
                 + "Se recibe una solicitud para la Sala de sistemas.\n\n"
                 + "Solicitante: " + solicitanteLinea + "\n"
                 + "Tipo: " + request.tipoSolicitud()
                 + "\nFecha: " + request.fecha().format(FECHA)
                 + "\nHorario: " + request.horaInicio().format(HORA) + " - "
                 + request.horaFin().format(HORA)
-                + "\n\nInformación suministrada:\n" + descripcion
+                + "\n\nInformación suministrada:\n" + descripcionLineas
                 + "\n\nEsta solicitud no crea reserva ni modifica el horario: "
                 + "queda pendiente de gestión externa.\n";
         Map<String, String> detalle = new LinkedHashMap<>();
@@ -144,9 +147,9 @@ public class SolicitudSalaSistemasService implements InitializingBean {
         detalle.put("Fecha", request.fecha().format(FECHA));
         detalle.put("Horario", request.horaInicio().format(HORA) + " - "
                 + request.horaFin().format(HORA));
-        detalle.put("Información suministrada", descripcion);
+        detalle.put("Información suministrada", descripcionLineas);
         String html = CorreoUbicatePlantilla.builder("Solicitud de Sala de sistemas")
-                .saludo("Hola,")
+                .saludo("Hola, coordinador.")
                 .introduccion("Se recibe una solicitud para la Sala de sistemas.")
                 .detalle("Datos de la solicitud:", "Solicitud", "Pendiente", detalle)
                 .nota("Importante", "Esta solicitud no crea reserva ni modifica el horario: "
