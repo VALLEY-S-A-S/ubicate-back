@@ -21,6 +21,7 @@ import com.valley.ubicate.model.Espacio;
 import com.valley.ubicate.model.FranjaAcademica;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.FranjaAcademicaRepository;
+import com.valley.ubicate.service.ClaseRecordatorioCorreoService;
 import com.valley.ubicate.service.DisponibilidadEspacioService;
 import com.valley.ubicate.service.PeriodoAcademicoService;
 
@@ -39,19 +40,22 @@ public class ClaseRecordatorioWorker {
     private final DisponibilidadEspacioService disponibilidad;
     private final PeriodoAcademicoService periodos;
     private final PushQueue queue;
+    private final ClaseRecordatorioCorreoService correos;
     private final TransactionTemplate transaccion;
     private final Clock clock;
     private final int minutosAntes;
 
     public ClaseRecordatorioWorker(FranjaAcademicaRepository franjas, AsignacionEspacioRepository asignaciones,
             DisponibilidadEspacioService disponibilidad,
-            PeriodoAcademicoService periodos, PushQueue queue, PlatformTransactionManager transactions, Clock clock,
+            PeriodoAcademicoService periodos, PushQueue queue, ClaseRecordatorioCorreoService correos,
+            PlatformTransactionManager transactions, Clock clock,
             @Value("${app.push.clase-minutos-antes:15}") int minutosAntes) {
         this.franjas = franjas;
         this.asignaciones = asignaciones;
         this.disponibilidad = disponibilidad;
         this.periodos = periodos;
         this.queue = queue;
+        this.correos = correos;
         this.transaccion = new TransactionTemplate(transactions);
         this.clock = clock;
         this.minutosAntes = minutosAntes;
@@ -88,5 +92,7 @@ public class ClaseRecordatorioWorker {
                 + (aula == null ? "Salón por confirmar" : aula.getCodigo());
         queue.clase(franja.getId(), hoy, grupo.getId(), grupo.getDocente().getId(), cuerpo,
                 LocalDateTime.of(hoy, franja.getHoraInicio()));
+        correos.enviarRecordatorio(grupo.getId(), grupo.getAsignatura().getNombre(), grupo.getCodigo(),
+                hoy, franja.getHoraInicio(), franja.getHoraFin(), aula == null ? null : aula.getCodigo());
     }
 }
