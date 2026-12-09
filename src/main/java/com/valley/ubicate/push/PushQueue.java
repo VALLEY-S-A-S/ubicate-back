@@ -36,4 +36,18 @@ public class PushQueue {
    AND u.notificaciones_activas AND d.token_version=u.token_version ON CONFLICT DO NOTHING
    """,reservaId,evento);
  }
+ // Un reporte solo se completa una vez: su id sirve de notificacion_id.
+ @Transactional
+ public void reporteEstado(int reporteId) {
+  if(!enabled)return;
+  jdbc.update("""
+   INSERT INTO envio_push(instalacion_id,vinculo_id,usuario_id,categoria,evento,notificacion_id,recurso_id,titulo,cuerpo,expira_en)
+   SELECT d.instalacion_id,d.vinculo_id,d.usuario_id,'REPORTE_ESTADO','COMPLETADO',r.id,r.id,'Tu reporte fue completado',
+   a.nombre || ' · ' || e.nombre,now()+interval '24 hours'
+   FROM reporte r JOIN espacio e ON e.id=r.espacio_id JOIN tipo_anomalia a ON a.id=r.tipo_anomalia_id
+   JOIN dispositivo_push d ON d.usuario_id=r.reportado_por JOIN usuario u ON u.id=d.usuario_id
+   WHERE r.id=? AND r.estado='COMPLETADO' AND d.activo AND d.expira_en>now()
+   AND u.notificaciones_activas AND d.token_version=u.token_version ON CONFLICT DO NOTHING
+   """,reporteId);
+ }
 }

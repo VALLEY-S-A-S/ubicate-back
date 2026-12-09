@@ -223,4 +223,23 @@ class PushFlowIT {
         assertThat(jdbc.queryForObject("SELECT estado FROM envio_push", String.class)).isEqualTo("CANCELADO");
         verifyNoMoreInteractions(transport);
     }
+
+    @Test void completedReportIsPushedOnlyToItsCreator() throws Exception {
+        register("test-fcm");
+        int ownReport = jdbc.queryForObject("""
+            INSERT INTO reporte(espacio_id,tipo_anomalia_id,reportado_por,descripcion,estado,creado_en)
+            VALUES ((SELECT min(id) FROM espacio),(SELECT min(id) FROM tipo_anomalia),?,
+                'Reporte propio','COMPLETADO',localtimestamp) RETURNING id
+            """, Integer.class, owner);
+        int foreignReport = jdbc.queryForObject("SELECT reporte_id FROM notificacion_reporte WHERE id=?", Integer.class, reportNotice);
+        jdbc.update("UPDATE reporte SET estado='COMPLETADO' WHERE id=?", foreignReport);
+        queue.reporteEstado(foreignReport);
+        queue.reporteEstado(ownReport);
+        queue.reporteEstado(ownReport);
+        assertThat(queued()).isEqualTo(1);
+        worker().procesar();
+        assertThat(jdbc.queryForObject("SELECT estado FROM envio_push", String.class)).isEqualTo("ENVIADO");
+        verify(transport).enviar(anyString(), org.mockito.ArgumentMatchers.argThat(d ->
+            "REPORTE_ESTADO".equals(d.get("categoria")) && String.valueOf(ownReport).equals(d.get("recursoId"))), anyLong());
+    }
 }

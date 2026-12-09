@@ -44,6 +44,20 @@ class PushMigrationTest(B1MigrationTest):
   self.assert_sql(f'(SELECT count(*)=1 FROM ({dispatch}) dispatch)')
   self.execute('UPDATE notificacion_reporte SET leida_en=localtimestamp;')
   self.assert_sql(f'(SELECT count(*)=0 FROM ({dispatch}) dispatch)')
+ def test_completed_report_is_dispatched_only_to_its_creator(self):
+  self.execute("""
+   INSERT INTO reporte(espacio_id,tipo_anomalia_id,reportado_por,descripcion,estado,creado_en)
+   SELECT e.id,a.id,u.id,'Prueba','COMPLETADO',localtimestamp FROM espacio e CROSS JOIN tipo_anomalia a CROSS JOIN usuario u
+   WHERE e.codigo='PUSH' AND a.id=(SELECT min(id) FROM tipo_anomalia);
+  """)
+  sql=re.findall(r'jdbc.update\("""(.*?)"""',(PUSH/'PushQueue.java').read_text(),re.S)[2].replace('?', '(SELECT id FROM reporte)',1)
+  self.execute(sql+';');self.execute(sql+';')
+  self.assert_sql("(SELECT count(*)=1 FROM envio_push WHERE categoria='REPORTE_ESTADO' AND evento='COMPLETADO')")
+  dispatch=re.findall(r'jdbc.queryForList\("""(.*?)"""',(PUSH/'PushWorker.java').read_text(),re.S)[1].replace('?', '(SELECT id FROM envio_push)',1)
+  self.assert_sql(f'(SELECT count(*)=1 FROM ({dispatch}) dispatch)')
+  self.user('otro@correounivalle.edu.co')
+  self.execute("UPDATE reporte SET reportado_por=(SELECT id FROM usuario WHERE correo_institucional='otro@correounivalle.edu.co');")
+  self.assert_sql(f'(SELECT count(*)=0 FROM ({dispatch}) dispatch)')
  def test_preferences_and_expired_binding(self):
   self.execute('UPDATE usuario SET notificaciones_activas=false;');self.enqueue();self.assert_sql('(SELECT count(*)=0 FROM envio_push)')
   self.execute("UPDATE usuario SET notificaciones_activas=true; UPDATE dispositivo_push SET expira_en=now()-interval '1 second';")
@@ -52,4 +66,4 @@ class PushMigrationTest(B1MigrationTest):
   self.enqueue();self.execute('BEGIN; DELETE FROM dispositivo_push; ROLLBACK;');self.assert_sql('(SELECT count(*)=1 FROM envio_push)')
   self.execute('DELETE FROM dispositivo_push;');self.assert_sql('(SELECT count(*)=0 FROM envio_push)')
 def load_tests(loader,tests,pattern):
- return unittest.TestSuite(PushMigrationTest(name) for name in ('test_queue_deduplicates_and_respects_revocation','test_preferences_and_expired_binding','test_rollback_and_unlink','test_report_dispatch_checks_role_and_read_state'))
+ return unittest.TestSuite(PushMigrationTest(name) for name in ('test_queue_deduplicates_and_respects_revocation','test_preferences_and_expired_binding','test_rollback_and_unlink','test_report_dispatch_checks_role_and_read_state','test_completed_report_is_dispatched_only_to_its_creator'))
