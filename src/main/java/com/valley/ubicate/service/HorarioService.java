@@ -346,8 +346,11 @@ public class HorarioService {
                         : null)
                 .grupoCodigo(grupo.getCodigo())
                 .docenteNombre(grupo.getDocente() != null ? grupo.getDocente().getNombre() : null)
+                                // @lady vidal - fallback a código cuando import dejó nombre de programa nulo (no cambia JSON)
                 .programaNombre(grupo.getPrograma() != null
-                        ? grupo.getPrograma().getNombre()
+                        ? (grupo.getPrograma().getNombre() != null
+                            ? grupo.getPrograma().getNombre()
+                            : grupo.getPrograma().getCodigo())
                         : null)
                 .build();
     }
