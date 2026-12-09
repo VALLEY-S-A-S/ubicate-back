@@ -232,6 +232,7 @@ class ReporteServiceTest {
                         e -> assertThat(e.getStatusCode().value()).isEqualTo(403));
         verify(reporteRepository, never()).saveAndFlush(any());
         verify(notificacionService, never()).marcarLeidasPorReporte(any());
+        verify(notificacionService, never()).notificarReporteCompletado(any());
     }
 
     @Test
@@ -250,6 +251,7 @@ class ReporteServiceTest {
         assertThat(response.getEstado()).isEqualTo("COMPLETADO");
         assertThat(response.getCompletadoPorNombre()).isEqualTo("Administrador");
         verify(notificacionService).marcarLeidasPorReporte(1);
+        verify(notificacionService).notificarReporteCompletado(reporte);
     }
 
     @Test

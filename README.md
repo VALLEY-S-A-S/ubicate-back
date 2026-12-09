@@ -663,7 +663,14 @@ Los estados ENVIADO indican aceptación por FCM, no recepción confirmada.
 El trabajador comprueba preferencias, estado de cuenta, versión y vencimiento de
 sesión, propiedad, rol y sede. Los recordatorios vencen al inicio de la reserva;
 los demás avisos tienen vigencia máxima de 24 horas. Los correos usan sus canales
-anteriores. Cambios de aula, aseo y reporte completado no generan push en esta versión.
+anteriores. Cambios de aula y aseo no generan push en esta versión.
+
+V38 añade dos avisos: «Tu reporte fue completado» (`REPORTE_ESTADO`), para quien creó
+el reporte salvo que lo cierre él mismo, y «Clase próxima» (`CLASE`), que
+`ClaseRecordatorioWorker` encola cada minuto para docente y estudiantes con seguimiento
+cuando la sesión empieza en los próximos `app.push.clase-minutos-antes` minutos (15 por
+defecto), con el aula efectiva del día. `recordatorio_clase` evita duplicados y el aviso
+vence al inicio de la clase.
 Desactivar `FIREBASE_PUSH_ENABLED` detiene el procesamiento; los envíos pendientes
 siguen sujetos a su vencimiento al reactivar. No borrar las tablas para desactivar.
 
@@ -685,8 +692,8 @@ siguen disponibles cuando el envío está deshabilitado. `ENVIADO` indica acepta
 por FCM, no recepción confirmada.
 
 Con `PUSH_ENABLED=true`, FCM sustituye los avisos periódicos de reservas y reportes
-por atender. Los recordatorios locales de clases y cambios de estado de reportes
-se conservan. Sin configuración Firebase, debug conserva el mecanismo previo.
+por atender, y desde V38 también los de clases y reporte completado. Sin configuración
+Firebase, debug conserva el mecanismo previo.
 
 Comprobar los cinco eventos en primer plano, segundo plano, Doze y proceso terminado,
 además de permisos rechazados, token renovado, cambio de cuenta, sesión vencida,

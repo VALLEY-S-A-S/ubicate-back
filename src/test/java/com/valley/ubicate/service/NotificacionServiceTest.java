@@ -2,6 +2,7 @@ package com.valley.ubicate.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -85,5 +86,17 @@ class NotificacionServiceTest {
                 "Para atender este reporte, revisa el aplicativo Ubícate en tu teléfono móvil.");
         assertThat(mensaje.incluirLogo()).isTrue();
         verify(notificacionRepository).saveAllAndFlush(any());
+    }
+
+    @Test
+    void reporteCompletadoAvisaSoloAlCreadorSiNoLoCerroElMismo() {
+        Usuario creador = Usuario.builder().id(2).build();
+        Usuario admin = Usuario.builder().id(1).build();
+
+        service.notificarReporteCompletado(Reporte.builder().id(10).reportadoPor(creador).completadoPor(admin).build());
+        service.notificarReporteCompletado(Reporte.builder().id(11).reportadoPor(admin).completadoPor(admin).build());
+
+        verify(pushQueue).reporteEstado(10);
+        verify(pushQueue, never()).reporteEstado(11);
     }
 }
