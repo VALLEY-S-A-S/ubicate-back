@@ -51,6 +51,7 @@ class PushFlowIT {
     @MockBean PushTransport transport;
     // Prevent scheduler interference; each test invokes a real worker explicitly.
     @MockBean PushWorker scheduledWorker;
+    @MockBean ClaseRecordatorioWorker scheduledClassReminder;
     private final UUID installation = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private int owner, reservation, notice, reportNotice;
     private String ownerToken, otherToken;
@@ -241,5 +242,30 @@ class PushFlowIT {
         assertThat(jdbc.queryForObject("SELECT estado FROM envio_push", String.class)).isEqualTo("ENVIADO");
         verify(transport).enviar(anyString(), org.mockito.ArgumentMatchers.argThat(d ->
             "REPORTE_ESTADO".equals(d.get("categoria")) && String.valueOf(ownReport).equals(d.get("recursoId"))), anyLong());
+    }
+
+    @Test void classReminderIsQueuedOnceAndCancelledIfTheSlotIsRetired() throws Exception {
+        register("test-fcm");
+        int franja = jdbc.queryForObject("""
+            WITH p AS (INSERT INTO programa(nombre) VALUES ('Push') RETURNING id),
+            a AS (INSERT INTO asignatura(codigo,nombre) VALUES ('PUSH-1','Cálculo') RETURNING id),
+            g AS (INSERT INTO grupo(programa_id,asignatura_id,periodo_id,docente_id,codigo)
+                SELECT p.id,a.id,(SELECT min(id) FROM periodo_academico),?,'G-PUSH' FROM p,a RETURNING id)
+            INSERT INTO franja_academica(grupo_id,dia_semana,hora_inicio,hora_fin)
+            SELECT g.id,1,'10:00','12:00' FROM g RETURNING id
+            """, Integer.class, owner);
+        int grupo = jdbc.queryForObject("SELECT grupo_id FROM franja_academica WHERE id=?", Integer.class, franja);
+        var manana = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")).plusDays(1);
+        queue.clase(franja, manana, grupo, owner, "Cálculo · 10:00 · AULA", manana.atTime(10, 0));
+        queue.clase(franja, manana, grupo, owner, "Cálculo · 10:00 · AULA", manana.atTime(10, 0));
+        assertThat(queued()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM recordatorio_clase", Integer.class)).isEqualTo(1);
+        worker().procesar();
+        assertThat(jdbc.queryForObject("SELECT estado FROM envio_push", String.class)).isEqualTo("ENVIADO");
+        verify(transport).enviar(anyString(), org.mockito.ArgumentMatchers.argThat(d -> "CLASE".equals(d.get("categoria"))), anyLong());
+        jdbc.update("UPDATE envio_push SET estado='PENDIENTE',siguiente_en=now()");
+        jdbc.update("UPDATE franja_academica SET activa=false WHERE id=?", franja);
+        worker().procesar();
+        assertThat(jdbc.queryForObject("SELECT estado FROM envio_push", String.class)).isEqualTo("CANCELADO");
     }
 }
