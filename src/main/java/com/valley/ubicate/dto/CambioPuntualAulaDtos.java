@@ -49,6 +49,13 @@ public final class CambioPuntualAulaDtos {
 
     public record ProximasResponse(List<ProximaClase> contenido) {}
 
+    //@feat/close-space-teacher - resultado de finalizar una clase en curso.
+    public record FinalizarClaseResponse(
+            Integer franjaId,
+            java.time.LocalDate fechaClase,
+            String salon,
+            String mensaje) {}
+
     //@HU-25 - evento liviano para el correo posterior al commit. No viaja la
     //entidad porque la transaccion ya cerro sus relaciones perezosas.
     public record CambioAulaCorreoEvent(

@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,6 +28,7 @@ import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.NotificacionRepository;
 import com.valley.ubicate.repository.OcupacionEspacioRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
+import com.valley.ubicate.security.RolesUsuario;
 
 @ExtendWith(MockitoExtension.class)
 class AseoNotificacionServiceTest {
@@ -61,7 +61,7 @@ class AseoNotificacionServiceTest {
                 .inicio(inicio).fin(inicio.plusHours(1)).estado("CONFIRMADA").build();
 
         when(ocupacionRepository.findByReservaId(5)).thenReturn(Optional.of(ocupacion));
-        when(usuarioRepository.findNotificables(1, Set.of("LOGISTICA"), 0)).thenReturn(List.of(logistica));
+        when(usuarioRepository.findNotificables(1, RolesUsuario.ASEO, 0)).thenReturn(List.of(logistica));
         when(notificacionRepository.existsByDestinatarioIdAndOcupacionId(9, 7)).thenReturn(false);
 
         service.notificarLiberacion(reserva);

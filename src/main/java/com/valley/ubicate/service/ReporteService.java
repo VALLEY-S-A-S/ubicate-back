@@ -260,6 +260,7 @@ public class ReporteService {
         reporte.setCompletadoEn(LocalDateTime.now());
         Reporte completado = reporteRepository.saveAndFlush(reporte);
         notificacionService.marcarLeidasPorReporte(completado.getId());
+        notificacionService.notificarReporteCompletado(completado);
         return toResponse(completado);
     }
 

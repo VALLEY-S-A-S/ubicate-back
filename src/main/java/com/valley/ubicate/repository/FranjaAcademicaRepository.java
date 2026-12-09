@@ -32,10 +32,12 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
               AND (:asignatura IS NULL
                     OR LOWER(asig.nombre) LIKE LOWER(CONCAT('%', CAST(:asignatura AS string), '%'))
                     OR LOWER(asig.codigo) LIKE LOWER(CONCAT('%', CAST(:asignatura AS string), '%')))
-              AND (:grupo IS NULL
-                    OR LOWER(g.codigo) LIKE LOWER(CONCAT('%', CAST(:grupo AS string), '%')))
+                            AND (:grupo IS NULL
+                    OR (g.numeroGrupo IS NOT NULL AND LOWER(g.numeroGrupo) LIKE LOWER(CONCAT('%', CAST(:grupo AS string), '%')))
+                    OR LOWER(g.codigo) = LOWER(CAST(:grupo AS string)))
               AND (:programa IS NULL
-                    OR LOWER(prog.nombre) LIKE LOWER(CONCAT('%', CAST(:programa AS string), '%')))
+                    OR (prog.nombre IS NOT NULL AND LOWER(prog.nombre) LIKE LOWER(CONCAT('%', CAST(:programa AS string), '%')))
+                    OR (prog.codigo IS NOT NULL AND LOWER(prog.codigo) LIKE LOWER(CONCAT('%', CAST(:programa AS string), '%'))))
               AND (:diaSemana = 0 OR f.diaSemana = :diaSemana)
               AND f.horaFin > :horaInicio
               AND f.horaInicio < :horaFin
@@ -187,4 +189,21 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
     List<FranjaAcademica> findDelDocenteDia(@Param("docenteId") Integer docenteId,
             @Param("periodoId") Integer periodoId,
             @Param("diaSemana") Integer diaSemana);
+
+    // Sesiones activas del periodo que empiezan en (desde, hasta], para el recordatorio push.
+    @Query("""
+            SELECT f FROM FranjaAcademica f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura
+            JOIN FETCH g.docente
+            WHERE g.periodo.id = :periodoId
+              AND f.activa = true
+              AND f.diaSemana = :diaSemana
+              AND f.horaInicio > :desde
+              AND f.horaInicio <= :hasta
+            """)
+    List<FranjaAcademica> findQueEmpiezanEntre(@Param("periodoId") Integer periodoId,
+            @Param("diaSemana") Integer diaSemana,
+            @Param("desde") java.time.LocalTime desde,
+            @Param("hasta") java.time.LocalTime hasta);
 }

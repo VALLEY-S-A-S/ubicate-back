@@ -11,8 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.CambioRequest;
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.CambioResponse;
+import com.valley.ubicate.dto.CambioPuntualAulaDtos.FinalizarClaseResponse;
 import com.valley.ubicate.dto.CambioPuntualAulaDtos.ProximasResponse;
 import com.valley.ubicate.service.CambioPuntualAulaService;
+import com.valley.ubicate.service.FinalizarClaseService;
 
 //@HU-25 - cambio puntual de salón de una clase, exclusivo de docentes. La
 //identidad sale siempre del token; el móvil solo envía franja y salón destino.
@@ -21,9 +23,12 @@ import com.valley.ubicate.service.CambioPuntualAulaService;
 public class CambioPuntualAulaController {
 
     private final CambioPuntualAulaService servicio;
+    private final FinalizarClaseService finalizarClaseService;
 
-    public CambioPuntualAulaController(CambioPuntualAulaService servicio) {
+    public CambioPuntualAulaController(CambioPuntualAulaService servicio,
+            FinalizarClaseService finalizarClaseService) {
         this.servicio = servicio;
+        this.finalizarClaseService = finalizarClaseService;
     }
 
     //@HU-25 - próxima ocurrencia futura de cada clase del docente, con el
@@ -50,5 +55,14 @@ public class CambioPuntualAulaController {
             @PathVariable Integer franjaId,
             Authentication authentication) {
         return ResponseEntity.ok(servicio.cancelarResponse(authentication.getName(), franjaId));
+    }
+
+    //@feat/close-space-teacher - finaliza la clase en curso y avisa a logística.
+    @PostMapping("/{franjaId}/finalizar")
+    public ResponseEntity<FinalizarClaseResponse> finalizar(
+            @PathVariable Integer franjaId,
+            Authentication authentication) {
+        return ResponseEntity.ok(finalizarClaseService.finalizar(
+                authentication.getName(), franjaId));
     }
 }
