@@ -61,7 +61,9 @@ public class ClaseRecordatorioWorker {
         this.minutosAntes = minutosAntes;
     }
 
-    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
+    // Cada 30 s el primer barrido de una clase cae dentro de los 15 min previos.
+    // La marca en recordatorio_clase_correo evita reenviar el correo en los siguientes barridos.
+    @Scheduled(fixedDelay = 30000, initialDelay = 30000)
     public void procesar() {
         LocalDateTime ahora = LocalDateTime.now(clock.withZone(ZONA));
         LocalDate hoy = ahora.toLocalDate();
@@ -92,7 +94,8 @@ public class ClaseRecordatorioWorker {
                 + (aula == null ? "Salón por confirmar" : aula.getCodigo());
         queue.clase(franja.getId(), hoy, grupo.getId(), grupo.getDocente().getId(), cuerpo,
                 LocalDateTime.of(hoy, franja.getHoraInicio()));
-        correos.enviarRecordatorio(grupo.getId(), grupo.getAsignatura().getNombre(), grupo.getCodigo(),
-                hoy, franja.getHoraInicio(), franja.getHoraFin(), aula == null ? null : aula.getCodigo());
+        correos.enviarRecordatorio(franja.getId(), grupo.getId(), grupo.getAsignatura().getNombre(),
+                grupo.getCodigo(), hoy, franja.getHoraInicio(), franja.getHoraFin(),
+                aula == null ? null : aula.getCodigo());
     }
 }

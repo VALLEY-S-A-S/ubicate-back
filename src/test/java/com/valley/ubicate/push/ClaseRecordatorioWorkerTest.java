@@ -59,9 +59,9 @@ class ClaseRecordatorioWorkerTest {
 
         worker.procesar();
 
-        verify(correos).enviarRecordatorio(eq(4), anyString(), isNull(), eq(HOY),
+        verify(correos).enviarRecordatorio(eq(7), eq(4), anyString(), isNull(), eq(HOY),
                 eq(LocalTime.of(10, 0)), eq(LocalTime.of(11, 0)), eq("AULA-102"));
-        verify(correos).enviarRecordatorio(eq(4), anyString(), isNull(), eq(HOY),
+        verify(correos).enviarRecordatorio(eq(8), eq(4), anyString(), isNull(), eq(HOY),
                 eq(LocalTime.of(10, 5)), eq(LocalTime.of(11, 5)), isNull());
         verify(queue).clase(7, HOY, 4, 9, "Cálculo · 10:00 · AULA-102", HOY.atTime(10, 0));
         verify(queue).clase(8, HOY, 4, 9, "Cálculo · 10:05 · Salón por confirmar", HOY.atTime(10, 5));

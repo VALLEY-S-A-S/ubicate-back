@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.MatriculaRepository;
+import com.valley.ubicate.repository.RecordatorioClaseCorreoRepository;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -28,29 +29,31 @@ public class ClaseRecordatorioCorreoService {
 
     private final CorreoTransport correoTransport;
     private final MatriculaRepository matriculas;
+    private final RecordatorioClaseCorreoRepository envios;
 
     public ClaseRecordatorioCorreoService(CorreoTransport correoTransport,
-            MatriculaRepository matriculas) {
+            MatriculaRepository matriculas, RecordatorioClaseCorreoRepository envios) {
         this.correoTransport = correoTransport;
         this.matriculas = matriculas;
+        this.envios = envios;
     }
 
-    public void enviarRecordatorio(Integer grupoId, String asignatura, String grupoCodigo,
+    public void enviarRecordatorio(Integer franjaId, Integer grupoId, String asignatura, String grupoCodigo,
             LocalDate fecha, LocalTime inicio, LocalTime fin, String salon) {
-        if (grupoId == null || asignatura == null || fecha == null || inicio == null) {
+        if (franjaId == null || grupoId == null || asignatura == null || fecha == null || inicio == null) {
             return;
         }
 
-        Map<String, String> destinatarios = new LinkedHashMap<>();
+        Map<String, Usuario> destinatarios = new LinkedHashMap<>();
         for (Usuario estudiante : matriculas.findEstudiantesPorGrupo(grupoId)) {
-            if (estudiante == null || Boolean.FALSE.equals(estudiante.getNotificacionesActivas())) {
+            if (estudiante == null || estudiante.getId() == null
+                    || Boolean.FALSE.equals(estudiante.getNotificacionesActivas())) {
                 continue;
             }
             String correo = estudiante.getCorreoInstitucional();
             if (correo != null && !correo.isBlank()) {
                 String clave = correo.trim().toLowerCase(Locale.ROOT);
-                String nombre = estudiante.getNombre() == null ? "" : estudiante.getNombre().trim();
-                destinatarios.putIfAbsent(clave, nombre);
+                destinatarios.putIfAbsent(clave, estudiante);
             }
         }
         if (destinatarios.isEmpty()) {
@@ -70,11 +73,15 @@ public class ClaseRecordatorioCorreoService {
         detalle.put("Horario", horario);
         detalle.put("Salón", salonSeguro);
 
-        for (Map.Entry<String, String> destinatarioEntry : destinatarios.entrySet()) {
+        for (Map.Entry<String, Usuario> destinatarioEntry : destinatarios.entrySet()) {
             String destinatario = destinatarioEntry.getKey();
+            Usuario estudiante = destinatarioEntry.getValue();
+            if (!envios.reclamar(franjaId, fecha, estudiante.getId())) {
+                continue;
+            }
             try {
-                String nombre = destinatarioEntry.getValue().isBlank()
-                        ? "estudiante" : destinatarioEntry.getValue();
+                String nombre = estudiante.getNombre() == null || estudiante.getNombre().isBlank()
+                        ? "estudiante" : estudiante.getNombre().trim();
                 String texto = "Hola " + nombre + ",\n\n"
                         + "Tu clase de " + asignatura + " comienza en 15 minutos.\n\n"
                         + "Asignatura: " + asignatura + "\n"
@@ -93,12 +100,24 @@ public class ClaseRecordatorioCorreoService {
                                 + "de tu horario. Recibes este aviso porque sigues esta asignatura.")
                         .render();
                 correoTransport.enviar(CorreoUbicatePlantilla.mensaje(destinatario, asunto, texto, html));
+                try {
+                    envios.marcarEnviado(franjaId, fecha, estudiante.getId());
+                } catch (Exception e) {
+                    log.warn("No se pudo marcar el correo de clase como enviado para el grupo {}: {}",
+                            grupoId, e.getClass().getSimpleName());
+                }
                 log.info("Correo de clase próxima enviado a {} para el grupo {}", ocultar(destinatario), grupoId);
             } catch (Exception e) {
+                envios.marcarFallido(franjaId, fecha, estudiante.getId(), errorSeguro(e));
                 log.warn("No se pudo enviar el correo de clase próxima a {} para el grupo {}: {}",
                         ocultar(destinatario), grupoId, e.getClass().getSimpleName());
             }
         }
+    }
+
+    private static String errorSeguro(Exception e) {
+        String nombre = e.getClass().getSimpleName();
+        return nombre.length() <= 120 ? nombre : nombre.substring(0, 120);
     }
 
     private static String ocultar(String correo) {
