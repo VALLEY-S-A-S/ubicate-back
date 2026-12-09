@@ -1,6 +1,9 @@
 package com.valley.ubicate.push;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -25,6 +28,7 @@ import com.valley.ubicate.model.PeriodoAcademico;
 import com.valley.ubicate.model.Usuario;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.FranjaAcademicaRepository;
+import com.valley.ubicate.service.ClaseRecordatorioCorreoService;
 import com.valley.ubicate.service.DisponibilidadEspacioService;
 import com.valley.ubicate.service.PeriodoAcademicoService;
 
@@ -36,8 +40,9 @@ class ClaseRecordatorioWorkerTest {
     private final DisponibilidadEspacioService disponibilidad = mock(DisponibilidadEspacioService.class);
     private final PeriodoAcademicoService periodos = mock(PeriodoAcademicoService.class);
     private final PushQueue queue = mock(PushQueue.class);
+    private final ClaseRecordatorioCorreoService correos = mock(ClaseRecordatorioCorreoService.class);
     private final ClaseRecordatorioWorker worker = new ClaseRecordatorioWorker(franjas, asignaciones, disponibilidad,
-            periodos, queue, mock(PlatformTransactionManager.class),
+            periodos, queue, correos, mock(PlatformTransactionManager.class),
             Clock.fixed(HOY.atTime(9, 50).atZone(BOGOTA).toInstant(), BOGOTA), 15);
 
     @Test
@@ -54,6 +59,10 @@ class ClaseRecordatorioWorkerTest {
 
         worker.procesar();
 
+        verify(correos).enviarRecordatorio(eq(7), eq(4), anyString(), isNull(), eq(HOY),
+                eq(LocalTime.of(10, 0)), eq(LocalTime.of(11, 0)), eq("AULA-102"));
+        verify(correos).enviarRecordatorio(eq(8), eq(4), anyString(), isNull(), eq(HOY),
+                eq(LocalTime.of(10, 5)), eq(LocalTime.of(11, 5)), isNull());
         verify(queue).clase(7, HOY, 4, 9, "Cálculo · 10:00 · AULA-102", HOY.atTime(10, 0));
         verify(queue).clase(8, HOY, 4, 9, "Cálculo · 10:05 · Salón por confirmar", HOY.atTime(10, 5));
     }
@@ -70,6 +79,7 @@ class ClaseRecordatorioWorkerTest {
     private static FranjaAcademica franja(int id, LocalTime inicio) {
         Grupo grupo = Grupo.builder().id(4).asignatura(Asignatura.builder().nombre("Cálculo").build())
                 .docente(Usuario.builder().id(9).build()).build();
-        return FranjaAcademica.builder().id(id).grupo(grupo).diaSemana(3).horaInicio(inicio).activa(true).build();
+        return FranjaAcademica.builder().id(id).grupo(grupo).diaSemana(3)
+                .horaInicio(inicio).horaFin(inicio.plusHours(1)).activa(true).build();
     }
 }

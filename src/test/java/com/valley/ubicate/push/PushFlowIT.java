@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.valley.ubicate.config.TestDatabaseResetConfig;
+import com.valley.ubicate.repository.RecordatorioClaseCorreoRepository;
 import com.valley.ubicate.repository.UsuarioRepository;
 import com.valley.ubicate.security.JwtService;
 import java.util.Map;
@@ -46,6 +47,7 @@ class PushFlowIT {
     @Autowired ObjectMapper json;
     @Autowired JwtService jwt;
     @Autowired UsuarioRepository users;
+    @Autowired RecordatorioClaseCorreoRepository correosClase;
     @Autowired PlatformTransactionManager transactions;
     @Autowired PushQueue queue;
     @MockBean PushTransport transport;
@@ -242,6 +244,46 @@ class PushFlowIT {
         assertThat(jdbc.queryForObject("SELECT estado FROM envio_push", String.class)).isEqualTo("ENVIADO");
         verify(transport).enviar(anyString(), org.mockito.ArgumentMatchers.argThat(d ->
             "REPORTE_ESTADO".equals(d.get("categoria")) && String.valueOf(ownReport).equals(d.get("recursoId"))), anyLong());
+    }
+
+    @Test void emailClaimIsIdempotentRetriableAndNeverDeletesTheRow() {
+        int franja = jdbc.queryForObject("""
+            WITH p AS (INSERT INTO programa(nombre) VALUES ('Correo clase') RETURNING id),
+            a AS (INSERT INTO asignatura(codigo,nombre) VALUES ('MAIL-1','Correo') RETURNING id),
+            g AS (INSERT INTO grupo(programa_id,asignatura_id,periodo_id,docente_id,codigo)
+                SELECT p.id,a.id,(SELECT min(id) FROM periodo_academico),?,'G-MAIL' FROM p,a RETURNING id)
+            INSERT INTO franja_academica(grupo_id,dia_semana,hora_inicio,hora_fin)
+            SELECT g.id,1,'10:00','12:00' FROM g RETURNING id
+            """, Integer.class, owner);
+        var fecha = java.time.LocalDate.of(2026, 12, 9);
+
+        assertThat(correosClase.reclamar(franja, fecha, owner)).isTrue();
+        assertThat(correosClase.reclamar(franja, fecha, owner)).isFalse();
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM recordatorio_clase_correo
+            WHERE franja_id=? AND fecha_clase=? AND destinatario_id=?
+            """, Integer.class, franja, fecha, owner)).isEqualTo(1);
+
+        correosClase.marcarFallido(franja, fecha, owner, "SMTP");
+        assertThat(jdbc.queryForObject("""
+            SELECT count(*) FROM recordatorio_clase_correo
+            WHERE franja_id=? AND fecha_clase=? AND destinatario_id=?
+            """, Integer.class, franja, fecha, owner)).isEqualTo(1);
+        assertThat(correosClase.reclamar(franja, fecha, owner)).isTrue();
+        assertThat(jdbc.queryForObject("""
+            SELECT intentos FROM recordatorio_clase_correo
+            WHERE franja_id=? AND fecha_clase=? AND destinatario_id=?
+            """, Integer.class, franja, fecha, owner)).isEqualTo(2);
+
+        correosClase.marcarEnviado(franja, fecha, owner);
+        assertThat(correosClase.reclamar(franja, fecha, owner)).isFalse();
+
+        jdbc.update("""
+            UPDATE recordatorio_clase_correo
+            SET estado='ENVIANDO', actualizado_en=localtimestamp - interval '6 minutes'
+            WHERE franja_id=? AND fecha_clase=? AND destinatario_id=?
+            """, franja, fecha, owner);
+        assertThat(correosClase.reclamar(franja, fecha, owner)).isTrue();
     }
 
     @Test void classReminderIsQueuedOnceAndCancelledIfTheSlotIsRetired() throws Exception {
