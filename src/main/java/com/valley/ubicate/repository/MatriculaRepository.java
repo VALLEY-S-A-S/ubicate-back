@@ -1,6 +1,7 @@
 package com.valley.ubicate.repository;
 
 import com.valley.ubicate.model.Matricula;
+import com.valley.ubicate.model.Usuario;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -38,6 +39,17 @@ public interface MatriculaRepository extends JpaRepository<Matricula, Integer> {
             """)
     List<Integer> findGruposSeguidos(@Param("estudianteId") Integer estudianteId,
             @Param("periodoId") Integer periodoId);
+
+    // @juan david - estudiantes que siguen un grupo; el correo de clase se
+    // envia solo a los favoritos guardados en matricula.
+    @Query("""
+            SELECT DISTINCT u
+            FROM Matricula m
+            JOIN m.estudiante u
+            WHERE m.grupo.id = :grupoId
+            ORDER BY u.nombre
+            """)
+    List<Usuario> findEstudiantesPorGrupo(@Param("grupoId") Integer grupoId);
 
     //@esteban moreno
     //borra del estudiante y del periodo las filas que quedaron fuera de la
