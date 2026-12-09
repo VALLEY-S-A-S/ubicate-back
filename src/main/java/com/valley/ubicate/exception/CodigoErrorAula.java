@@ -12,6 +12,9 @@ public enum CodigoErrorAula {
             "Las salas de sistemas no se reservan directamente"),
     SALON_NO_DISPONIBLE(HttpStatus.CONFLICT, "Salón no disponible"),
     CLASE_YA_INICIADA(HttpStatus.CONFLICT, "La clase ya inició"),
+    //@feat/close-space-teacher - la clase debe estar en curso para poder finalizarla.
+    CLASE_NO_INICIADA(HttpStatus.CONFLICT, "La clase aún no ha iniciado"),
+    CLASE_YA_FINALIZADA(HttpStatus.CONFLICT, "La clase ya finalizó"),
     CLASE_NO_PERTENECE_AL_DOCENTE(HttpStatus.FORBIDDEN,
             "La clase no pertenece al docente autenticado"),
     SALON_NO_HABILITADO(HttpStatus.UNPROCESSABLE_ENTITY, "El salón no está habilitado"),

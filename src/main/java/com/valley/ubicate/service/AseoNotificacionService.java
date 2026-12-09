@@ -151,6 +151,13 @@ public class AseoNotificacionService {
         return enviadas;
     }
 
+    //@feat/close-space-teacher - el docente finaliza su clase: avisa a logística
+    //de inmediato (mismo flujo de correo + notificacion que el aviso automático).
+    @Transactional
+    public void notificarClaseFinalizadaPorDocente(OcupacionEspacio ocupacion) {
+        notificar(ocupacion, "El docente finalizó la clase. Programa el aseo y cierre del espacio.");
+    }
+
     private void notificar(OcupacionEspacio ocupacion, String motivo) {
         if (ocupacion.getEspacio() == null || ocupacion.getEspacio().getSede() == null) {
             return;

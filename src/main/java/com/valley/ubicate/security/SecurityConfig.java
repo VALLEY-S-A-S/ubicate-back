@@ -130,7 +130,8 @@ public class SecurityConfig {
                         .hasRole("DOCENTE")
                         .requestMatchers(HttpMethod.POST,
                                 "/api/horarios/mios/*/cambio-puntual",
-                                "/api/horarios/mios/*/cambio-puntual/cancelacion")
+                                "/api/horarios/mios/*/cambio-puntual/cancelacion",
+                                "/api/horarios/mios/*/finalizar")
                         .hasRole("DOCENTE")
                         //@HU-25 - formulario externo de Sala de sistemas: lo usan
                         //los mismos roles que pueden reservar y los docentes
