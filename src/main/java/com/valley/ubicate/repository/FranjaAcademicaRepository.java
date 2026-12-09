@@ -187,4 +187,21 @@ public interface FranjaAcademicaRepository extends JpaRepository<FranjaAcademica
     List<FranjaAcademica> findDelDocenteDia(@Param("docenteId") Integer docenteId,
             @Param("periodoId") Integer periodoId,
             @Param("diaSemana") Integer diaSemana);
+
+    // Sesiones activas del periodo que empiezan en (desde, hasta], para el recordatorio push.
+    @Query("""
+            SELECT f FROM FranjaAcademica f
+            JOIN FETCH f.grupo g
+            JOIN FETCH g.asignatura
+            JOIN FETCH g.docente
+            WHERE g.periodo.id = :periodoId
+              AND f.activa = true
+              AND f.diaSemana = :diaSemana
+              AND f.horaInicio > :desde
+              AND f.horaInicio <= :hasta
+            """)
+    List<FranjaAcademica> findQueEmpiezanEntre(@Param("periodoId") Integer periodoId,
+            @Param("diaSemana") Integer diaSemana,
+            @Param("desde") java.time.LocalTime desde,
+            @Param("hasta") java.time.LocalTime hasta);
 }

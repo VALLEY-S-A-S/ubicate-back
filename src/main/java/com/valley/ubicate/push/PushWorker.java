@@ -54,7 +54,12 @@ public class PushWorker {
                 OR (e.categoria='RESERVA' AND EXISTS(SELECT 1 FROM notificacion_reserva n JOIN reserva r ON r.id=n.reserva_id
                     JOIN rol ON rol.id=u.rol_id WHERE n.id=e.notificacion_id AND n.destinatario_id=u.id AND r.solicitante_id=u.id AND n.leida_en IS NULL
                     AND rol.nombre IN ('ADMIN','ADMINISTRADOR','LOGISTICA','ESTUDIANTE','DOCENTE','TECNICO','PERSONAL')
-                    AND (e.evento NOT IN ('CREACION','RECORDATORIO') OR (r.estado='CONFIRMADA' AND r.inicio>(now() AT TIME ZONE 'America/Bogota'))))))
+                    AND (e.evento NOT IN ('CREACION','RECORDATORIO') OR (r.estado='CONFIRMADA' AND r.inicio>(now() AT TIME ZONE 'America/Bogota')))))
+                OR (e.categoria='REPORTE_ESTADO' AND EXISTS(SELECT 1 FROM reporte r
+                    WHERE r.id=e.recurso_id AND r.reportado_por=u.id AND r.estado='COMPLETADO'))
+                OR (e.categoria='CLASE' AND EXISTS(SELECT 1 FROM recordatorio_clase rc JOIN franja_academica f ON f.id=rc.franja_id
+                    WHERE rc.id=e.notificacion_id AND rc.destinatario_id=u.id AND f.activa
+                    AND rc.fecha_clase+f.hora_inicio>(now() AT TIME ZONE 'America/Bogota'))))
                 """,id);
             if(destinos.isEmpty()) { completar(id,intento,"CANCELADO",null);continue; }
             var datos=new HashMap<String,String>();

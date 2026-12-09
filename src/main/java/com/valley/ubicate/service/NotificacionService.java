@@ -167,6 +167,20 @@ public class NotificacionService {
         }
     }
 
+    // Push al creador del reporte, salvo que lo haya completado él mismo.
+    @Transactional
+    public void notificarReporteCompletado(Reporte reporte) {
+        if (reporte == null || reporte.getId() == null || reporte.getReportadoPor() == null) {
+            return;
+        }
+        Integer creador = reporte.getReportadoPor().getId();
+        Integer cierra = reporte.getCompletadoPor() == null ? null : reporte.getCompletadoPor().getId();
+        if (creador == null || creador.equals(cierra)) {
+            return;
+        }
+        pushQueue.reporteEstado(reporte.getId());
+    }
+
     @Transactional(readOnly = true)
     public PageResponse<NotificacionReporteResponse> listar(String correoUsuario,
             LocalDateTime desde, LocalDateTime hasta, String estado, Boolean leida, int page, int size) {
