@@ -14,7 +14,7 @@ public final class RolesUsuario {
     public static final Set<String> REPORTES_ATENCION = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
     public static final Set<String> REPORTES_PENDIENTES = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
     public static final Set<String> REPORTES_COMPLETAR = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
-    public static final Set<String> ASEO = Set.of("LOGISTICA");
+    public static final Set<String> ASEO = Set.of("ADMIN", "ADMINISTRADOR", "LOGISTICA");
     //@esteban moreno
     //mis horarios: lectura del horario propio para estudiantes y docentes
     public static final Set<String> HORARIOS_MIOS = Set.of("ESTUDIANTE", "DOCENTE");

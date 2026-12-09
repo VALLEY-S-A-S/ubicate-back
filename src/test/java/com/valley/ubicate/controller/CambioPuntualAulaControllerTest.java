@@ -32,6 +32,7 @@ import com.valley.ubicate.security.CustomUserDetailsService;
 import com.valley.ubicate.security.JwtService;
 import com.valley.ubicate.security.SecurityConfig;
 import com.valley.ubicate.service.CambioPuntualAulaService;
+import com.valley.ubicate.service.FinalizarClaseService;
 
 //@HU-25 - contrato HTTP del cambio puntual: rol DOCENTE, códigos de error
 //estables {codigo, mensaje} y fecha resuelta en el servidor.
@@ -46,6 +47,9 @@ class CambioPuntualAulaControllerTest {
 
     @MockBean
     private CambioPuntualAulaService servicio;
+
+    @MockBean
+    private FinalizarClaseService finalizarClaseService;
 
     @MockBean
     private JwtService jwtService;
