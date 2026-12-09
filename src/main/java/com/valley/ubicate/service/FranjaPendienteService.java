@@ -93,8 +93,12 @@ public class FranjaPendienteService {
                 .grupoCodigo(grupo != null ? grupo.getCodigo() : null)
                 .programaId(grupo != null && grupo.getPrograma() != null
                         ? grupo.getPrograma().getId() : null)
+                                // @lady vidal - fallback a código cuando import dejó nombre de programa nulo (no cambia JSON)
                 .programaNombre(grupo != null && grupo.getPrograma() != null
-                        ? grupo.getPrograma().getNombre() : null)
+                        ? (grupo.getPrograma().getNombre() != null
+                            ? grupo.getPrograma().getNombre()
+                            : grupo.getPrograma().getCodigo())
+                        : null)
                 .periodoId(periodo != null ? periodo.getId() : null)
                 .periodoNombre(periodo != null ? periodo.getNombre() : null)
                 .estado("PENDIENTE")
