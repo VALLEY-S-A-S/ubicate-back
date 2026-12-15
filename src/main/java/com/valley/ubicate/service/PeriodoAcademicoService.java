@@ -15,6 +15,7 @@ import com.valley.ubicate.dto.PeriodoAcademicoRequest;
 import com.valley.ubicate.exception.RecursoNoEncontradoException;
 import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 import com.valley.ubicate.model.PeriodoAcademico;
+import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.PeriodoAcademicoRepository;
 
 // @juan david - resuelve, valida y administra los periodos academicos.
@@ -24,9 +25,12 @@ public class PeriodoAcademicoService {
     private static final DateTimeFormatter FORMATO_FECHA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final PeriodoAcademicoRepository periodoAcademicoRepository;
+    private final AsignacionEspacioRepository asignacionEspacioRepository;
 
-    public PeriodoAcademicoService(PeriodoAcademicoRepository periodoAcademicoRepository) {
+    public PeriodoAcademicoService(PeriodoAcademicoRepository periodoAcademicoRepository,
+            AsignacionEspacioRepository asignacionEspacioRepository) {
         this.periodoAcademicoRepository = periodoAcademicoRepository;
+        this.asignacionEspacioRepository = asignacionEspacioRepository;
     }
 
     // @juan david - el periodo actual es el unico marcado como activo.
@@ -98,10 +102,19 @@ public class PeriodoAcademicoService {
     public PeriodoAcademico editar(Integer id, PeriodoAcademicoRequest request) {
         PeriodoAcademico periodo = buscarPorId(id);
         validar(request, id, periodo.isActivo());
+        //@fix-santiago - si cambian las fechas, las asignaciones del periodo
+        //deben seguirlas: proximas y el cambio de salon exigen una asignacion
+        //vigente en la fecha de la clase.
+        boolean cambioFechas = !request.getFechaInicio().equals(periodo.getFechaInicio())
+                || !request.getFechaFin().equals(periodo.getFechaFin());
         periodo.setNombre(request.getNombre().trim());
         periodo.setFechaInicio(request.getFechaInicio());
         periodo.setFechaFin(request.getFechaFin());
-        return periodoAcademicoRepository.save(periodo);
+        PeriodoAcademico guardado = periodoAcademicoRepository.save(periodo);
+        if (cambioFechas) {
+            sincronizarVigenciaAsignaciones(guardado);
+        }
+        return guardado;
     }
 
     @Transactional
@@ -114,7 +127,9 @@ public class PeriodoAcademicoService {
             }
         }
         objetivo.setActivo(true);
-        return periodoAcademicoRepository.save(objetivo);
+        PeriodoAcademico guardado = periodoAcademicoRepository.save(objetivo);
+        sincronizarVigenciaAsignaciones(guardado);
+        return guardado;
     }
 
     @Transactional
@@ -131,6 +146,12 @@ public class PeriodoAcademicoService {
     @Transactional
     public void generarPeriodosAlIniciar() {
         generarPeriodosAnuales();
+        //@fix-santiago - repara al arrancar cualquier asignacion desfasada
+        //respecto a su periodo (periodo editado sin actualizar las fechas),
+        //sin necesidad de una migracion ni de volver a editar el periodo.
+        for (PeriodoAcademico periodo : periodoAcademicoRepository.findAll()) {
+            sincronizarVigenciaAsignaciones(periodo);
+        }
     }
 
     // @juan david - genera los periodos del año actual y siguiente sin activarlos.
@@ -189,6 +210,15 @@ public class PeriodoAcademicoService {
     private PeriodoAcademico buscarPorId(Integer id) {
         return periodoAcademicoRepository.findById(id)
                 .orElseThrow(() -> new RecursoNoEncontradoException("Periodo académico no encontrado"));
+    }
+
+    //@fix-santiago - refleja las fechas del periodo en la vigencia de sus
+    //asignaciones; se asume una asignacion por franja con la vigencia del
+    //periodo, que es como se crean en la importacion y en el modulo de
+    //asignaciones.
+    private void sincronizarVigenciaAsignaciones(PeriodoAcademico periodo) {
+        asignacionEspacioRepository.actualizarVigenciaPorPeriodo(
+                periodo.getId(), periodo.getFechaInicio(), periodo.getFechaFin());
     }
 
     // @juan david - busca el primer periodo que contiene la fecha indicada.

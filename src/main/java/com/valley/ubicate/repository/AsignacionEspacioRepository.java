@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -165,6 +166,23 @@ public interface AsignacionEspacioRepository extends JpaRepository<AsignacionEsp
             WHERE f.grupo.periodo.id = :periodoId
             """)
     List<AsignacionEspacio> buscarPorPeriodo(@Param("periodoId") Integer periodoId);
+
+    //@fix-santiago - la vigencia de una asignacion nace de las fechas del
+    //periodo (una asignacion por franja, sin rangos personalizados); si el
+    //periodo se edita hay que reflejarlo para que proximas y el cambio
+    //puntual de salon sigan encontrando las clases.
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE AsignacionEspacio a
+            SET a.vigenteDesde = :fechaInicio,
+                a.vigenteHasta = :fechaFin
+            WHERE a.franja.id IN (
+                SELECT f.id FROM FranjaAcademica f
+                WHERE f.grupo.periodo.id = :periodoId)
+            """)
+    int actualizarVigenciaPorPeriodo(@Param("periodoId") Integer periodoId,
+            @Param("fechaInicio") LocalDate fechaInicio,
+            @Param("fechaFin") LocalDate fechaFin);
 
     //@esteban moreno
     //ubicaciones de las franjas de la pagina consultada; se piden de una sola
