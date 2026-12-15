@@ -3,6 +3,8 @@ package com.valley.ubicate.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -280,6 +282,69 @@ class EspacioServiceTest {
                 .getContent().get(0);
 
         assertThat(dto.getDisponible()).isNull();
+    }
+
+    @Test
+    void listar_soloDisponibles_ocultaOcupadosYDeshabilitadosYRecalculaTotal() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio ocupado = espacioDePrueba();
+        Espacio libre = espacioDePrueba();
+        libre.setId(11);
+        libre.setCodigo("SAL-102");
+        Espacio deshabilitado = espacioDePrueba();
+        deshabilitado.setId(12);
+        deshabilitado.setCodigo("SAL-103");
+        deshabilitado.setEstado(EstadoEspacio.DESHABILITADO);
+        Page<Espacio> page = new PageImpl<>(List.of(ocupado, libre, deshabilitado), pageable, 3);
+        when(espacioRepository.filtrarEspacios(eq(1), isNull(), isNull(), isNull(), isNull(),
+                any(Pageable.class))).thenReturn(page);
+        when(disponibilidad.ocupados(List.of(10, 11, 12), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of(10));
+
+        PageResponse<EspacioResponse> result = espacioService.listar(null, null, null, null,
+                null, inicio, fin, PageRequest.of(0, 20), true);
+
+        assertThat(result.getContent()).hasSize(1);
+        assertThat(result.getContent().get(0).getCodigo()).isEqualTo("SAL-102");
+        assertThat(result.getContent().get(0).getDisponible()).isTrue();
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getTotalPages()).isEqualTo(1);
+    }
+
+    @Test
+    void listar_soloDisponibles_paginaSobreResultadosFiltrados() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+        Espacio primero = espacioDePrueba();
+        Espacio segundo = espacioDePrueba();
+        segundo.setId(11);
+        segundo.setCodigo("SAL-102");
+        Page<Espacio> page = new PageImpl<>(List.of(primero, segundo), pageable, 2);
+        when(espacioRepository.filtrarEspacios(eq(1), isNull(), isNull(), isNull(), isNull(),
+                any(Pageable.class))).thenReturn(page);
+        when(disponibilidad.ocupados(List.of(10, 11), inicio.toLocalDate(),
+                inicio.toLocalTime(), fin.toLocalTime())).thenReturn(Set.of());
+
+        PageResponse<EspacioResponse> paginaDos = espacioService.listar(null, null, null, null,
+                null, inicio, fin, PageRequest.of(1, 1), true);
+
+        assertThat(paginaDos.getContent()).hasSize(1);
+        assertThat(paginaDos.getContent().get(0).getCodigo()).isEqualTo("SAL-102");
+        assertThat(paginaDos.getTotalElements()).isEqualTo(2);
+        assertThat(paginaDos.getTotalPages()).isEqualTo(2);
+        assertThat(paginaDos.getPage()).isEqualTo(1);
+    }
+
+    @Test
+    void listar_soloDisponibles_sinRangoLanzaSolicitudInvalida() {
+        when(sedeService.resolverSedeId(null)).thenReturn(1);
+        when(espacioRepository.existsBySedeId(1)).thenReturn(true);
+
+        assertThatThrownBy(() -> espacioService.listar(null, null, null, null, null,
+                null, null, pageable, true))
+                .isInstanceOf(SolicitudEspacioInvalidaException.class)
+                .hasMessage("inicio y fin son obligatorios cuando soloDisponibles=true");
     }
 
     @Test
