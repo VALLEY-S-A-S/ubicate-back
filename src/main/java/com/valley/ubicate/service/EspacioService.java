@@ -1,12 +1,14 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.Locale;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,6 +73,13 @@ public class EspacioService {
     public PageResponse<EspacioResponse> listar(Integer sedeId, Integer tipoEspacioId,
             Integer pisoId, Integer bloqueId, String q,
             LocalDateTime inicio, LocalDateTime fin, Pageable pageable) {
+        return listar(sedeId, tipoEspacioId, pisoId, bloqueId, q, inicio, fin, pageable, false);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<EspacioResponse> listar(Integer sedeId, Integer tipoEspacioId,
+            Integer pisoId, Integer bloqueId, String q,
+            LocalDateTime inicio, LocalDateTime fin, Pageable pageable, boolean soloDisponibles) {
         Integer idSedeResuelta = sedeService.resolverSedeId(sedeId);
         if (!espacioRepository.existsBySedeId(idSedeResuelta)) {
             // La sede no tiene espacios registrados: devolver pagina vacia (200)
@@ -78,14 +87,47 @@ public class EspacioService {
             // y el boton de crear siga disponible.
             return PageResponse.of(Page.<EspacioResponse>empty(pageable));
         }
-        Page<EspacioResponse> page = espacioRepository
-                .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, q, pageable)
-                .map(this::toDto);
+        if (!soloDisponibles) {
+            Page<EspacioResponse> page = espacioRepository
+                    .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, q, pageable)
+                    .map(this::toDto);
 
-        if (inicio != null && fin != null) {
-            marcarDisponibilidad(page.getContent(), inicio, fin);
+            if (inicio != null && fin != null) {
+                marcarDisponibilidad(page.getContent(), inicio, fin);
+            }
+            return PageResponse.of(page);
         }
-        return PageResponse.of(page);
+        if (inicio == null || fin == null) {
+            throw new SolicitudEspacioInvalidaException("inicio",
+                    "inicio y fin son obligatorios cuando soloDisponibles=true");
+        }
+
+        // La disponibilidad depende de clases, reservas y cambios puntuales:
+        // se resuelve antes de paginar para que el total y las paginas solo
+        // cuenten espacios realmente disponibles en el rango consultado.
+        Pageable sinLimite = PageRequest.of(0, Integer.MAX_VALUE, pageable.getSort());
+        List<EspacioResponse> disponibles = new ArrayList<>(espacioRepository
+                .filtrarEspacios(idSedeResuelta, tipoEspacioId, pisoId, bloqueId, q, sinLimite)
+                .getContent().stream().map(this::toDto).toList());
+        marcarDisponibilidad(disponibles, inicio, fin);
+        disponibles.removeIf(espacio -> !Boolean.TRUE.equals(espacio.getDisponible()));
+
+        int pageNumber = pageable.isPaged() ? pageable.getPageNumber() : 0;
+        int pageSize = pageable.isPaged() ? pageable.getPageSize() : disponibles.size();
+        int total = disponibles.size();
+        int from = (int) Math.min((long) pageNumber * pageSize, total);
+        int to = Math.min(from + pageSize, total);
+        List<EspacioResponse> contenido = pageSize <= 0 || from >= to
+                ? List.of()
+                : disponibles.subList(from, to);
+        int totalPages = pageSize <= 0 ? 0 : (int) Math.ceil((double) total / pageSize);
+        return PageResponse.<EspacioResponse>builder()
+                .content(contenido)
+                .page(pageNumber)
+                .size(pageSize)
+                .totalElements(total)
+                .totalPages(totalPages)
+                .build();
     }
 
     @Transactional

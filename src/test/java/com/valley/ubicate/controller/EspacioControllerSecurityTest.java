@@ -257,7 +257,7 @@ class EspacioControllerSecurityTest {
 
     @Test
     void listarEspacios_sinToken_sigueSiendoPublico() throws Exception {
-        when(espacioService.listar(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class)))
+        when(espacioService.listar(isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class), eq(false)))
                 .thenReturn(PageResponse.<EspacioResponse>builder()
                         .content(List.of(EspacioResponse.builder().id(1).codigo("SAL-101").build()))
                         .page(0)
@@ -269,6 +269,25 @@ class EspacioControllerSecurityTest {
         mockMvc.perform(get("/api/espacios"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].codigo").value("SAL-101"));
+    }
+
+    @Test
+    void listarEspacios_soloDisponibles_reenviaParametroAlServicio() throws Exception {
+        when(espacioService.listar(isNull(), isNull(), isNull(), isNull(), isNull(),
+                isNull(), isNull(), any(Pageable.class), eq(true)))
+                .thenReturn(PageResponse.<EspacioResponse>builder()
+                        .content(List.of(EspacioResponse.builder().id(2).codigo("SAL-102")
+                                .disponible(true).build()))
+                        .page(0)
+                        .size(20)
+                        .totalElements(1)
+                        .totalPages(1)
+                        .build());
+
+        mockMvc.perform(get("/api/espacios").param("soloDisponibles", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].codigo").value("SAL-102"))
+                .andExpect(jsonPath("$.content[0].disponible").value(true));
     }
 
     @Test

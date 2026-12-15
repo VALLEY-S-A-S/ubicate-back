@@ -52,6 +52,7 @@ public class EspacioController {
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime inicio,
             @RequestParam(required = false)
             @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime fin,
+            @RequestParam(defaultValue = "false") boolean soloDisponibles,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         if (inicio != null && fin != null && !inicio.isBefore(fin)) {
@@ -59,7 +60,7 @@ public class EspacioController {
         }
         Pageable pageable = PageRequest.of(page, size, Sort.by("nombre"));
         return ResponseEntity.ok(espacioService.listar(
-                sedeId, tipoEspacioId, pisoId, bloqueId, q, inicio, fin, pageable));
+                sedeId, tipoEspacioId, pisoId, bloqueId, q, inicio, fin, pageable, soloDisponibles));
     }
 
     @PostMapping
