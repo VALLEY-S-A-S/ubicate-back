@@ -11,5 +11,6 @@ public interface ImportacionUsuarioFilaRepository extends JpaRepository<Importac
     java.util.List<ReferenciaFila> findReferenciasParaReintento(@org.springframework.data.repository.query.Param("importacionId") Integer importacionId);
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"usuario", "usuario.rol"})
     java.util.List<ImportacionUsuarioFila> findByImportacionIdOrderByNumeroFila(Integer importacionId);
-    Optional<ImportacionUsuarioFila> findByUsuarioId(Integer usuarioId);
+    // Un usuario puede estar en varios lotes; el último es el vigente.
+    Optional<ImportacionUsuarioFila> findFirstByUsuarioIdOrderByIdDesc(Integer usuarioId);
 }

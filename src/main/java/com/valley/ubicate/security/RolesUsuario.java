@@ -25,7 +25,7 @@ public final class RolesUsuario {
 
     public static boolean conocido(String rol) { return rol != null && CONOCIDOS.contains(rol); }
     public static boolean habilitado(Usuario usuario) {
-        return usuario != null && usuario.getEstadoUsuario() == EstadoUsuario.VERIFICADO
+        return usuario != null && usuario.isActivo() && usuario.getEstadoUsuario() == EstadoUsuario.VERIFICADO
                 && !usuario.isRequiereDefinirContrasenia() && usuario.getRol() != null
                 && conocido(usuario.getRol().getNombre());
     }

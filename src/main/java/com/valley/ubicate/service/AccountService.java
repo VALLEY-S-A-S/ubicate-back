@@ -48,7 +48,7 @@ public class AccountService {
         if (t == null || !Objects.equals(t.getUsuario().getId(), u.getId())) return "INVALID";
         if (t.getUsadoEn()!=null) return "USED";
         if (!t.getExpiraEn().isAfter(LocalDateTime.now(clock))) return "EXPIRED";
-        if (t.getProposito()!=purpose || u.getEstadoUsuario()!=EstadoUsuario.CREADO
+        if (t.getProposito()!=purpose || u.getEstadoUsuario()!=EstadoUsuario.CREADO || !u.isActivo()
                 || u.isRequiereDefinirContrasenia() != (purpose==PropositoToken.ACTIVACION_CUENTA)) return "INVALID";
         return "OK";
     }
@@ -106,7 +106,7 @@ public class AccountService {
     public LegacyDispatch prepareResend(String correo) {
         correo=normalizar(correo); validator.validar(correo);
         var u=users.findIdPorCorreo(correo).flatMap(users::findParaActualizar).orElse(null);
-        if (u==null || u.getEstadoUsuario()!=EstadoUsuario.CREADO) return null;
+        if (u==null || u.getEstadoUsuario()!=EstadoUsuario.CREADO || !u.isActivo()) return null;
         var now=LocalDateTime.now(clock);
         var anteriores=mails.findByDestinatarioIdAndTipoIn(u.getId(),TIPOS);
         if (anteriores.stream().anyMatch(m -> m.getCreadoEn().plusSeconds(30).isAfter(now)
@@ -115,7 +115,7 @@ public class AccountService {
         boolean nuevo=u.isRequiereDefinirContrasenia();
         var m=EnvioCorreo.builder().destinatario(u).tipo(nuevo?"ACTIVACION":"VERIFICACION")
                 .estado("PENDIENTE").procesamientoAsync(nuevo).creadoEn(now)
-                .proximoIntentoEn(nuevo?now:null).importacionFila(filas.findByUsuarioId(u.getId()).orElse(null)).build();
+                .proximoIntentoEn(nuevo?now:null).importacionFila(filas.findFirstByUsuarioIdOrderByIdDesc(u.getId()).orElse(null)).build();
         mails.saveAndFlush(m);
         if (nuevo) return null;
         return new LegacyDispatch(u, emitirToken(u,PropositoToken.VERIFICACION_CORREO),m.getId());
@@ -146,7 +146,7 @@ public class AccountService {
             return null;
         }
         var u = users.findIdPorCorreo(correo).flatMap(users::findParaActualizar).orElse(null);
-        if (u == null || u.getEstadoUsuario() != EstadoUsuario.VERIFICADO) return null;
+        if (u == null || u.getEstadoUsuario() != EstadoUsuario.VERIFICADO || !u.isActivo()) return null;
 
         var now = LocalDateTime.now(clock);
         var anterior = tokens.findFirstByUsuarioIdAndPropositoAndUsadoEnIsNullOrderByCreadoEnDesc(

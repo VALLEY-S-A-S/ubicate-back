@@ -23,7 +23,13 @@ public class ImportacionUsuarioFila {
     private int numeroFila;
     @Column(name = "item_origen", length = 50) private String itemOrigen;
 
-    @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "usuario_id", nullable = false, unique = true)
+    // Un usuario puede aparecer en varios lotes (semestres), por eso no es único.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
+
+    // NUEVO, REACTIVADO, ACTUALIZADO o SUSPENDIDO: se persiste para conservar
+    // el resultado histórico aunque la cuenta cambie después.
+    @Column(name = "resultado", length = 20)
+    private String resultado;
 }

@@ -104,7 +104,7 @@ class ImportacionUsuariosIT {
     @Test void colisionConcurrenteRevierteLotePerdedorCompleto() throws Exception {
         // Ambos validan el mismo estado anterior a la primera inserción; la BD decide el ganador.
         var validado=new CyclicBarrier(2);
-        doAnswer(invocation->{validado.await(30,TimeUnit.SECONDS);return List.of();}).when(usuarios).findCorreosExistentes(anyCollection());
+        doAnswer(invocation->{validado.await(30,TimeUnit.SECONDS);return List.of();}).when(usuarios).findPorCorreosParaActualizar(anyCollection());
         var primero=archivo("comun@correounivalle.edu.co","solo1@correounivalle.edu.co");
         var segundo=archivo("solo2@correounivalle.edu.co","comun@correounivalle.edu.co");
         try(var pool=Executors.newFixedThreadPool(2)) {
@@ -128,5 +128,35 @@ class ImportacionUsuariosIT {
             start.countDown();a.get(30,TimeUnit.SECONDS);b.get(30,TimeUnit.SECONDS);
         }
         assertThat(jdbc.queryForObject("select count(*) from envio_correo c join usuario u on u.id=c.destinatario_id where u.estado_usuario='VERIFICADO' and c.estado in ('PENDIENTE','ENVIANDO')",Integer.class)).isZero();
+    }
+
+    // Reimportar el mismo correo en otro semestre actualiza la cuenta existente
+    // y la reactiva sin duplicarla ni perder su estado de verificación.
+    @Test void reimportacionReactivaYActualizaSinDuplicarCuenta() throws Exception {
+        importar();
+        jdbc.update("update usuario set estado_usuario='VERIFICADO', requiere_definir_contrasenia=false, activo=false, desactivado_en=localtimestamp, motivo_desactivacion='PERIODO_ACADEMICO' where correo_institucional='nuevo@correounivalle.edu.co'");
+        var segunda=service.importar(admin,archivo("nuevo@correounivalle.edu.co","tercero@correounivalle.edu.co"));
+        assertThat(count("usuario")).isEqualTo(4);
+        assertThat(count("importacion_usuario")).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from usuario where correo_institucional='nuevo@correounivalle.edu.co'",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select activo from usuario where correo_institucional='nuevo@correounivalle.edu.co'",Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("select motivo_desactivacion from usuario where correo_institucional='nuevo@correounivalle.edu.co'",String.class)).isNull();
+        assertThat(jdbc.queryForObject("select estado_usuario from usuario where correo_institucional='nuevo@correounivalle.edu.co'",String.class)).isEqualTo("VERIFICADO");
+        assertThat(service.detalle(admin,segunda.id()).filas()).extracting(FilaResultado::resultado)
+                .containsExactlyInAnyOrder("REACTIVADO","NUEVO");
+    }
+
+    // Una suspensión administrativa no se reabre desde el Excel del periodo.
+    @Test void suspensionManualNoSeReactivaPorImportacion() throws Exception {
+        importar();
+        jdbc.update("update usuario set estado_usuario='SUSPENDIDO', activo=false where correo_institucional='otro@correounivalle.edu.co'");
+        var segunda=service.importar(admin,archivo("otro@correounivalle.edu.co"));
+        assertThat(jdbc.queryForObject("select estado_usuario from usuario where correo_institucional='otro@correounivalle.edu.co'",String.class)).isEqualTo("SUSPENDIDO");
+        assertThat(service.detalle(admin,segunda.id()).filas().get(0).resultado()).isEqualTo("SUSPENDIDO");
+    }
+
+    @Test void administradorNoSeModificaPorImportacion() throws Exception {
+        assertThatThrownBy(()->service.importar(admin,archivo(admin))).isInstanceOf(ImportacionInvalidaException.class);
+        assertThat(count("importacion_usuario")).isZero();
     }
 }
