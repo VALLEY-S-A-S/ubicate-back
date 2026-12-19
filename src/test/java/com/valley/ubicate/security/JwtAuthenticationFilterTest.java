@@ -49,12 +49,13 @@ class JwtAuthenticationFilterTest {
         when(users.findByCorreoInstitucional(user.getCorreoInstitucional())).thenReturn(Optional.of(user));
         assertThat(ejecutar(token)).isNull();
     }
-    @ParameterizedTest @ValueSource(strings={"CREADO","SUSPENDIDO","SIN_CONTRASENIA","ROL_DESCONOCIDO"})
+    @ParameterizedTest @ValueSource(strings={"CREADO","SUSPENDIDO","SIN_CONTRASENIA","ROL_DESCONOCIDO","INACTIVO"})
     void cuentaNoHabilitadaRechazadaAunqueJwtSeaValido(String caso) throws Exception {
         String token = jwt.generateToken(user);
         switch(caso) {
             case "CREADO","SUSPENDIDO" -> user.setEstadoUsuario(EstadoUsuario.valueOf(caso));
             case "SIN_CONTRASENIA" -> user.setRequiereDefinirContrasenia(true);
+            case "INACTIVO" -> user.setActivo(false);
             default -> user.setRol(Rol.builder().nombre("INVITADO").build());
         }
         when(users.findByCorreoInstitucional(user.getCorreoInstitucional())).thenReturn(Optional.of(user));

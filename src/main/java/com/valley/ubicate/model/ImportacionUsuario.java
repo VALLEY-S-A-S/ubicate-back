@@ -30,4 +30,9 @@ public class ImportacionUsuario {
 
     @Column(name = "total_usuarios", nullable = false)
     private int totalUsuarios;
+
+    // Periodo vigente al que pertenece el lote (puede ser nulo en lotes antiguos).
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "periodo_academico_id")
+    private PeriodoAcademico periodoAcademico;
 }

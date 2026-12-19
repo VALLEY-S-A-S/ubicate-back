@@ -10,8 +10,9 @@ public final class ImportacionDtos {
     public record FilaExcel(int fila, String nombre, String correoInstitucional, String rol, String item, String nombres, String apellidos, String cedulaOCodigo, String cargo) {}
     public record Creada(Integer id, int totalUsuarios) {}
     public record FilaResultado(int fila, Integer usuarioId, String nombre, String correoInstitucional,
-                                String rol, String estadoUsuario, String estadoCorreo, int intentos, String item, String nombres, String apellidos, String cedulaOCodigo, String cargo) {}
+                                String rol, String estadoUsuario, String estadoCorreo, int intentos, String item, String nombres, String apellidos, String cedulaOCodigo, String cargo,
+                                String resultado, boolean activo) {}
     public record Detalle(Integer id, Integer sedeId, LocalDateTime creadaEn, int totalUsuarios,
-                          Map<String, Long> correos, List<FilaResultado> filas) {}
+                          Map<String, Long> correos, List<FilaResultado> filas, String periodo) {}
     public record Reintento(int encolados) {}
 }

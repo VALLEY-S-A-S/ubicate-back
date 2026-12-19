@@ -198,6 +198,9 @@ public class SecurityConfig {
                         // HU-09: auditoria y trazabilidad solo para administracion
                         .requestMatchers("/api/auditoria", "/api/auditoria/**")
                         .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
+                        // Historial de reservas y reportes: solo administracion.
+                        .requestMatchers("/api/historial", "/api/historial/**")
+                        .hasAnyRole(RolesUsuario.ADMINISTRACION.toArray(String[]::new))
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(handling -> handling

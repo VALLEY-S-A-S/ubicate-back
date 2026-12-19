@@ -11,8 +11,6 @@ import java.util.Optional;
 public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     @Query(value = "select * from usuario where id = :id for update skip locked", nativeQuery = true)
     Optional<Usuario> findParaCola(@Param("id") Integer id);
-    @Query("select lower(trim(u.correoInstitucional)) from Usuario u where lower(trim(u.correoInstitucional)) in :correos")
-    java.util.List<String> findCorreosExistentes(@Param("correos") java.util.Collection<String> correos);
     boolean existsBy();
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @Query("select u from Usuario u where u.id = :id")
@@ -46,5 +44,33 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
             order by u.id
             """)
     java.util.List<Usuario> findByRolNombre(@Param("rol") String rol);
+
+    // Bloquea en orden de id las cuentas que se van a reimportar para que dos
+    // archivos simultáneos no se pisen. Sin fetch join: el bloqueo aplica solo
+    // a usuario y los datos perezosos se resuelven dentro de la transacción.
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select u from Usuario u
+            where lower(trim(u.correoInstitucional)) in :correos
+            order by u.id
+            """)
+    java.util.List<Usuario> findPorCorreosParaActualizar(@Param("correos") java.util.Collection<String> correos);
+
+    // Desactiva todas las cuentas salvo los roles administrativos indicados.
+    // Incrementa token_version para cerrar las sesiones vigentes (JWT).
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+            update Usuario u
+            set u.activo = false,
+                u.desactivadoEn = :ahora,
+                u.motivoDesactivacion = :motivo,
+                u.tokenVersion = u.tokenVersion + 1
+            where u.activo = true
+              and u.rol.nombre not in :rolesExcluidos
+            """)
+    int desactivarExceptoRoles(
+            @Param("rolesExcluidos") java.util.Collection<String> rolesExcluidos,
+            @Param("ahora") java.time.LocalDateTime ahora,
+            @Param("motivo") String motivo);
 
 }

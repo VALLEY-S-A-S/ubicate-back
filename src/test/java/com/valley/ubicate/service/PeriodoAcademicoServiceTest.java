@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,10 @@ import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 import com.valley.ubicate.model.PeriodoAcademico;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.PeriodoAcademicoRepository;
+import com.valley.ubicate.repository.UsuarioRepository;
+import com.valley.ubicate.security.RolesUsuario;
+
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class PeriodoAcademicoServiceTest {
@@ -34,6 +39,9 @@ class PeriodoAcademicoServiceTest {
 
     @Mock
     private AsignacionEspacioRepository asignacionEspacioRepository;
+
+    @Mock
+    private UsuarioRepository usuarioRepository;
 
     @InjectMocks
     private PeriodoAcademicoService periodoAcademicoService;
@@ -147,6 +155,24 @@ class PeriodoAcademicoServiceTest {
         assertThat(activo.isActivo()).isFalse();
         verify(asignacionEspacioRepository).actualizarVigenciaPorPeriodo(
                 3, LocalDate.of(2027, 2, 1), LocalDate.of(2027, 6, 30));
+        // Al cambiar de periodo se desactivan las cuentas no administrativas.
+        verify(usuarioRepository).desactivarExceptoRoles(
+                eq(RolesUsuario.ADMINISTRACION), any(LocalDateTime.class), eq("PERIODO_ACADEMICO"));
+    }
+
+    @Test
+    void activar_elPeriodoYaActivo_noVuelveADesactivarCuentas() {
+        PeriodoAcademico objetivo = periodo("2026-2", "2026-08-01", "2026-12-15");
+        objetivo.setActivo(true);
+
+        when(periodoAcademicoRepository.findById(2)).thenReturn(Optional.of(objetivo));
+        when(periodoAcademicoRepository.findAll()).thenReturn(List.of(objetivo));
+        when(periodoAcademicoRepository.save(any(PeriodoAcademico.class)))
+                .thenAnswer(invocacion -> invocacion.getArgument(0));
+
+        periodoAcademicoService.activar(2);
+
+        verify(usuarioRepository, never()).desactivarExceptoRoles(any(), any(), any());
     }
 
     //@fix-santiago - al arrancar el backend se reparan las asignaciones que

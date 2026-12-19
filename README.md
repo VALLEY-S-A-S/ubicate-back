@@ -711,4 +711,65 @@ Antes de arrancar esta versión sobre una base existente, revisar
 `flyway_schema_history`. Si esa base ya aplicó la antigua V36 Firebase (como la
 base local de las pruebas manuales), necesita reconciliación específica; no basta
 renombrar el archivo y no se debe ejecutar repair o borrar historial a ciegas.
+
+## V40: cuentas por periodo académico e historial
+
+### Activación y desactivación de cuentas
+
+`usuario.activo` es independiente de `estado_usuario`: una cuenta suspendida por
+sanción sigue siendo `SUSPENDIDO` aunque además quede inactiva por periodo.
+`desactivado_en` y `motivo_desactivacion` explican la última desactivación.
+
+- Al **activar un periodo distinto** se desactivan todas las cuentas excepto
+  `ADMIN`/`ADMINISTRADOR`, se marca el motivo `PERIODO_ACADEMICO` y se incrementa
+  `token_version` para cerrar las sesiones JWT vigentes. Volver a activar el
+  periodo que ya está activo no cambia ninguna cuenta.
+- Una cuenta inactiva no puede iniciar sesión, activarse, recuperar contraseña
+  ni reenviar verificación.
+
+### Importación institucional (upsert)
+
+La importación ahora actualiza cuentas existentes en vez de rechazarlas:
+
+- Correo nuevo → se crea (`NUEVO`) y, si `ACTIVATION_ON_IMPORT` está activo, se
+  encola su correo de activación como antes.
+- Correo existente → se actualizan los datos personales, cargo y rol según la
+  hoja (`ACTUALIZADO`); si estaba inactiva por periodo, se reactiva
+  (`REACTIVADO`). La contraseña y los correos ya enviados no se tocan.
+- Los administradores no se modifican (`ADMIN` y `ADMINISTRADOR`), una cuenta
+  `SUSPENDIDO` conserva la suspensión (`SUSPENDIDO`) y un correo registrado en
+  otra sede es un error.
+- Cada fila guarda su resultado en `importacion_usuario_fila.resultado`, y cada
+  lote conserva el periodo vigente al importarse. El detalle los expone junto
+  con `activo` por usuario.
+- La normalización del Excel no cambia: misma plantilla y orden de columnas,
+  encabezados normalizados (tildes, mayúsculas y espacios), correo en minúsculas,
+  cargo en mayúsculas, cédula como texto (ceros iniciales), correos repetidos en
+  el archivo rechazados y máximo 1000 usuarios/5 MiB.
+
+### Historial (solo administración, por sede)
+
+| Método | Ruta | Descripción |
+| --- | --- | --- |
+| GET | `/api/historial/reservas` | Agregados de reservas por rango, espacio y estado |
+| GET | `/api/historial/reportes` | Agregados de reportes por rango, espacio y estado |
+| GET | `/api/historial/reservas/export` | Excel de reservas (`alcance=RESUMEN\|DETALLE\|TODO`) |
+| GET | `/api/historial/reportes/export` | Excel de reportes (`alcance=RESUMEN\|DETALLE\|TODO`) |
+
+Filtros comunes: `desde` y `hasta` (`YYYY-MM-DD`, por defecto últimos 12 meses),
+`espacioId` y `estado`. Las respuestas incluyen totales, salón más usado (reservas
+de usuarios + clases asignadas vigentes), personas con más reservas y
+asignaciones, personas que más reportes completaron (y el desglose por tipo de
+anomalía), elemento más dañado según el inventario del salón y series por mes,
+por estado y por rol/tipo. Todo se calcula con agregados SQL sobre la sede del
+administrador autenticado.
+
+### Validación
+
+```bash
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw test
+JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./mvnw -Ppostgres-it verify
+python -m unittest discover -s tools/tests -v   # incluye test_v40_migration.py
+```
+
 Las pruebas automáticas usan bases temporales nuevas y no modifican esa base local.

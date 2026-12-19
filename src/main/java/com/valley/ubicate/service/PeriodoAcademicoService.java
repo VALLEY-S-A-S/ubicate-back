@@ -1,6 +1,7 @@
 package com.valley.ubicate.service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,8 @@ import com.valley.ubicate.exception.SolicitudReservaInvalidaException;
 import com.valley.ubicate.model.PeriodoAcademico;
 import com.valley.ubicate.repository.AsignacionEspacioRepository;
 import com.valley.ubicate.repository.PeriodoAcademicoRepository;
+import com.valley.ubicate.repository.UsuarioRepository;
+import com.valley.ubicate.security.RolesUsuario;
 
 // @juan david - resuelve, valida y administra los periodos academicos.
 @Service
@@ -26,11 +29,14 @@ public class PeriodoAcademicoService {
 
     private final PeriodoAcademicoRepository periodoAcademicoRepository;
     private final AsignacionEspacioRepository asignacionEspacioRepository;
+    private final UsuarioRepository usuarioRepository;
 
     public PeriodoAcademicoService(PeriodoAcademicoRepository periodoAcademicoRepository,
-            AsignacionEspacioRepository asignacionEspacioRepository) {
+            AsignacionEspacioRepository asignacionEspacioRepository,
+            UsuarioRepository usuarioRepository) {
         this.periodoAcademicoRepository = periodoAcademicoRepository;
         this.asignacionEspacioRepository = asignacionEspacioRepository;
+        this.usuarioRepository = usuarioRepository;
     }
 
     // @juan david - el periodo actual es el unico marcado como activo.
@@ -120,6 +126,9 @@ public class PeriodoAcademicoService {
     @Transactional
     public PeriodoAcademico activar(Integer id) {
         PeriodoAcademico objetivo = buscarPorId(id);
+        // Solo un cambio real de periodo desactiva cuentas: reactivar el que ya
+        // está activo no debe volver a cerrar todas las sesiones.
+        boolean cambioDePeriodo = !objetivo.isActivo();
         for (PeriodoAcademico periodo : periodoAcademicoRepository.findAll()) {
             if (periodo.isActivo() && !periodo.getId().equals(objetivo.getId())) {
                 periodo.setActivo(false);
@@ -129,6 +138,13 @@ public class PeriodoAcademicoService {
         objetivo.setActivo(true);
         PeriodoAcademico guardado = periodoAcademicoRepository.save(objetivo);
         sincronizarVigenciaAsignaciones(guardado);
+        if (cambioDePeriodo) {
+            // Las cuentas quedan inactivas hasta que la importación del nuevo
+            // periodo reactive las que aparecen en el Excel. Los administradores
+            // se excluyen para que alguien pueda realizar esa importación.
+            usuarioRepository.desactivarExceptoRoles(
+                    RolesUsuario.ADMINISTRACION, LocalDateTime.now(), "PERIODO_ACADEMICO");
+        }
         return guardado;
     }
 

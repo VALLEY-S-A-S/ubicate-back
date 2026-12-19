@@ -1,6 +1,7 @@
 package com.valley.ubicate.model;
 
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 import lombok.*;
 
 @Entity
@@ -68,4 +69,17 @@ public class Usuario {
 
     @Column(name = "notificaciones_activas", nullable = false)
     private Boolean notificacionesActivas;
+
+    // Vigencia de la cuenta dentro del periodo académico. Es independiente de
+    // estadoUsuario: activar un periodo desactiva cuentas y la importación las
+    // reactiva; una suspensión por sanción se conserva aparte.
+    @Builder.Default
+    @Column(name = "activo", nullable = false)
+    private boolean activo = true;
+
+    @Column(name = "desactivado_en")
+    private LocalDateTime desactivadoEn;
+
+    @Column(name = "motivo_desactivacion", length = 40)
+    private String motivoDesactivacion;
 }

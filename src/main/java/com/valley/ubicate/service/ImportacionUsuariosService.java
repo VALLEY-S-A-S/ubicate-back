@@ -4,6 +4,7 @@ import com.valley.ubicate.dto.ImportacionDtos.*;
 import com.valley.ubicate.exception.*;
 import com.valley.ubicate.model.*;
 import com.valley.ubicate.repository.*;
+import com.valley.ubicate.security.RolesUsuario;
 import java.time.*;
 import java.util.*;
 import java.util.function.Function;
@@ -22,6 +23,7 @@ public class ImportacionUsuariosService {
     private final ImportacionUsuarioRepository importaciones;
     private final ImportacionUsuarioFilaRepository filas;
     private final EnvioCorreoRepository correos;
+    private final PeriodoAcademicoRepository periodos;
     private final UsuariosExcel excel;
     private final PasswordEncoder encoder;
     private final Clock clock;
@@ -29,10 +31,12 @@ public class ImportacionUsuariosService {
 
     public ImportacionUsuariosService(UsuarioRepository usuarios, RolRepository roles,
             ImportacionUsuarioRepository importaciones, ImportacionUsuarioFilaRepository filas,
-            EnvioCorreoRepository correos, UsuariosExcel excel, PasswordEncoder encoder, Clock clock,
+            EnvioCorreoRepository correos, PeriodoAcademicoRepository periodos, UsuariosExcel excel,
+            PasswordEncoder encoder, Clock clock,
             @Value("${app.mail.activation-on-import:true}") boolean activacionEnImportacion) {
         this.usuarios = usuarios; this.roles = roles; this.importaciones = importaciones;
-        this.filas = filas; this.correos = correos; this.excel = excel; this.encoder = encoder; this.clock = clock;
+        this.filas = filas; this.correos = correos; this.periodos = periodos;
+        this.excel = excel; this.encoder = encoder; this.clock = clock;
         this.activacionEnImportacion = activacionEnImportacion;
     }
 
@@ -40,7 +44,7 @@ public class ImportacionUsuariosService {
         var admin = usuarios.findByCorreoInstitucional(AccountService.normalizar(actor))
                 .orElseThrow(this::sinPermiso);
         if (admin.getEstadoUsuario() != EstadoUsuario.VERIFICADO || admin.isRequiereDefinirContrasenia()
-                || !com.valley.ubicate.security.RolesUsuario.ADMINISTRACION.contains(admin.getRol().getNombre())) throw sinPermiso();
+                || !RolesUsuario.ADMINISTRACION.contains(admin.getRol().getNombre())) throw sinPermiso();
         return admin;
     }
     private BootstrapException sinPermiso() {
@@ -55,28 +59,77 @@ public class ImportacionUsuariosService {
     public Creada importar(String actor, MultipartFile archivo) {
         var admin = administrador(actor);
         var datos = excel.leer(archivo);
-        var existentes = new HashSet<>(usuarios.findCorreosExistentes(datos.stream().map(FilaExcel::correoInstitucional).toList()));
-        var errores = datos.stream().filter(d -> existentes.contains(d.correoInstitucional()))
-                .map(d -> new ErrorFila(d.fila(), "correoInstitucional", "El correo ya está registrado.")).toList();
-        if (!errores.isEmpty()) throw new ImportacionInvalidaException(errores);
         var rolesPorNombre = roles.findAll().stream().collect(Collectors.toMap(Rol::getNombre, Function.identity()));
         for (var dato : datos) if (!rolesPorNombre.containsKey(dato.rol()))
             throw new BootstrapException(HttpStatus.SERVICE_UNAVAILABLE, "IMPORT_ROLE_NOT_CONFIGURED", "Los roles requeridos no están configurados.");
+
+        // Bloqueo en orden de id (correos ordenados) para serializar archivos
+        // simultáneos sin deadlocks. La reimportación actualiza cuentas existentes.
+        var correosArchivo = datos.stream().map(FilaExcel::correoInstitucional).sorted().toList();
+        var existentes = usuarios.findPorCorreosParaActualizar(correosArchivo).stream()
+                .collect(Collectors.toMap(u -> AccountService.normalizar(u.getCorreoInstitucional()),
+                        Function.identity()));
+
+        // Reglas que dependen de cuentas ya registradas. Se validan antes de
+        // crear el lote para no dejar rastros de una importación rechazada.
+        var errores = new ArrayList<ErrorFila>();
+        for (var dato : datos) {
+            var u = existentes.get(dato.correoInstitucional());
+            if (u == null) continue;
+            if (RolesUsuario.ADMINISTRACION.contains(u.getRol().getNombre()))
+                errores.add(new ErrorFila(dato.fila(), "correoInstitucional",
+                        "El correo pertenece a un administrador; no se modifica por importación."));
+            else if (u.getSede() == null || !u.getSede().getId().equals(admin.getSede().getId()))
+                errores.add(new ErrorFila(dato.fila(), "correoInstitucional",
+                        "El correo ya está registrado en otra sede."));
+        }
+        if (!errores.isEmpty()) throw new ImportacionInvalidaException(errores);
+
         var now = LocalDateTime.now(clock);
+        var periodo = periodos.findFirstByActivoTrue().orElse(null);
         var lote = importaciones.save(ImportacionUsuario.builder().administrador(admin).sede(admin.getSede())
-                .creadaEn(now).totalUsuarios(datos.size()).build());
+                .creadaEn(now).totalUsuarios(datos.size()).periodoAcademico(periodo).build());
         // Orden estable para evitar deadlocks entre archivos solapados en distinto orden.
         for (var dato : datos.stream().sorted(Comparator.comparing(FilaExcel::correoInstitucional)).toList()) {
-            // Nunca enviar ni conservar la contraseña aleatoria en texto plano.
-            var usuario = usuarios.save(Usuario.builder().nombre(dato.nombre()).nombres(dato.nombres()).apellidos(dato.apellidos()).cedulaOCodigo(dato.cedulaOCodigo()).cargo(dato.cargo()).correoInstitucional(dato.correoInstitucional())
-                    .rol(rolesPorNombre.get(dato.rol())).sede(admin.getSede())
-                    .contraseniaHash(encoder.encode(UUID.randomUUID().toString()))
-                    .estadoUsuario(EstadoUsuario.CREADO).requiereDefinirContrasenia(true)
-                    .tokenVersion(0).notificacionesActivas(true).build());
-            var fila = filas.save(ImportacionUsuarioFila.builder().importacion(lote).numeroFila(dato.fila()).itemOrigen(dato.item().isBlank() ? null : dato.item()).usuario(usuario).build());
-            // Sin activacion en lote no se crea tarea: el detalle muestra SIN_ENVIO y
-            // cada cuenta sigue pudiendo pedir su correo desde el login.
-            if (activacionEnImportacion) correos.save(tarea(usuario, fila, now));
+            var rol = rolesPorNombre.get(dato.rol());
+            var usuario = existentes.get(dato.correoInstitucional());
+            String resultado;
+            if (usuario == null) {
+                // Nunca enviar ni conservar la contraseña aleatoria en texto plano.
+                usuario = usuarios.save(Usuario.builder().nombre(dato.nombre()).nombres(dato.nombres()).apellidos(dato.apellidos()).cedulaOCodigo(dato.cedulaOCodigo()).cargo(dato.cargo()).correoInstitucional(dato.correoInstitucional())
+                        .rol(rol).sede(admin.getSede())
+                        .contraseniaHash(encoder.encode(UUID.randomUUID().toString()))
+                        .estadoUsuario(EstadoUsuario.CREADO).requiereDefinirContrasenia(true)
+                        .tokenVersion(0).notificacionesActivas(true).build());
+                resultado = "NUEVO";
+            } else {
+                // La hoja manda sobre los datos personales y el rol; la
+                // suspensión por sanción nunca se reabre desde el Excel.
+                usuario.setNombre(dato.nombre());
+                usuario.setNombres(dato.nombres());
+                usuario.setApellidos(dato.apellidos());
+                usuario.setCedulaOCodigo(dato.cedulaOCodigo());
+                usuario.setCargo(dato.cargo());
+                usuario.setRol(rol);
+                if (usuario.getEstadoUsuario() == EstadoUsuario.SUSPENDIDO) {
+                    resultado = "SUSPENDIDO";
+                } else if (!usuario.isActivo()) {
+                    usuario.setActivo(true);
+                    usuario.setDesactivadoEn(null);
+                    usuario.setMotivoDesactivacion(null);
+                    resultado = "REACTIVADO";
+                } else {
+                    resultado = "ACTUALIZADO";
+                }
+                usuarios.save(usuario);
+            }
+            var fila = filas.save(ImportacionUsuarioFila.builder().importacion(lote).numeroFila(dato.fila())
+                    .itemOrigen(dato.item().isBlank() ? null : dato.item()).usuario(usuario)
+                    .resultado(resultado).build());
+            // Sin activación en lote no se crea tarea: el detalle muestra SIN_ENVIO y
+            // cada cuenta sigue pudiendo pedir su correo desde el login. Las cuentas
+            // existentes conservan su historial de correos.
+            if (activacionEnImportacion && "NUEVO".equals(resultado)) correos.save(tarea(usuario, fila, now));
         }
         // Forzar también las restricciones diferidas por Hibernate antes de responder.
         correos.flush();
@@ -101,15 +154,17 @@ public class ImportacionUsuariosService {
             var estado = correo == null ? "SIN_ENVIO" : correo.getEstado();
             estados.merge(estado, 1L, Long::sum);
             resultados.add(new FilaResultado(fila.getNumeroFila(), u.getId(), u.getNombre(), u.getCorreoInstitucional(),
-                    u.getRol().getNombre(), u.getEstadoUsuario().name(), estado, correo == null ? 0 : correo.getIntentos(), fila.getItemOrigen(), u.getNombres(), u.getApellidos(), u.getCedulaOCodigo(), u.getCargo()));
+                    u.getRol().getNombre(), u.getEstadoUsuario().name(), estado, correo == null ? 0 : correo.getIntentos(), fila.getItemOrigen(), u.getNombres(), u.getApellidos(), u.getCedulaOCodigo(), u.getCargo(),
+                    fila.getResultado(), u.isActivo()));
         }
-        return new Detalle(lote.getId(), lote.getSede().getId(), lote.getCreadaEn(), lote.getTotalUsuarios(), estados, resultados);
+        return new Detalle(lote.getId(), lote.getSede().getId(), lote.getCreadaEn(), lote.getTotalUsuarios(), estados, resultados,
+                lote.getPeriodoAcademico() == null ? null : lote.getPeriodoAcademico().getNombre());
     }
     @Transactional
     public Reintento reintentar(String actor, Integer id) {
         buscar(id, administrador(actor));
         int encolados = 0;
-        // Orden global de usuarios; compatible con el bloqueo de B3 y del futuro trabajador B5.
+        // Orden global de usuarios; compatible con el bloqueo de B3 y del trabajador de correos.
         var pendientes = filas.findReferenciasParaReintento(id);
         for (var fila : pendientes) {
             // Obtener solo ids antes del lock evita reutilizar entidades leídas antes de esperar.
