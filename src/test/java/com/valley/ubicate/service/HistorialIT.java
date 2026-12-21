@@ -23,7 +23,7 @@ import com.valley.ubicate.dto.HistorialDtos.PuntoMes;
 // Ejercita las consultas nativas del historial contra PostgreSQL real: las
 // pruebas unitarias del servicio usan mocks y no validan el SQL.
 @SpringBootTest(properties={"spring.config.import=", "app.mail-worker.enabled=false","test.db.reset=true",
-    "spring.datasource.url=${TEST_DB_URL_B5:jdbc:tc:postgresql:18:///ubicate_b5}",
+    "spring.datasource.url=${TEST_DB_URL_B10:jdbc:tc:postgresql:18:///ubicate_b10}",
     "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.testcontainers.jdbc.ContainerDatabaseDriver}",
     "spring.datasource.username=${TEST_DB_USERNAME:test}","spring.datasource.password=${TEST_DB_PASSWORD:test}",
     "spring.flyway.clean-disabled=false",
