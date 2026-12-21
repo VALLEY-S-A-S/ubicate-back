@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Bean;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestDatabaseResetConfig {
     private static final Pattern TEST_DATABASE = Pattern.compile(
-            "^(?:jdbc:postgresql://[^/]+/ubicate_b[2-6]"
-                    + "|jdbc:tc:postgresql(?::[^:/?]+)?:///ubicate_b[2-6])(?:\\?.*)?$");
+            "^(?:jdbc:postgresql://[^/]+/ubicate_b\\d+"
+                    + "|jdbc:tc:postgresql(?::[^:/?]+)?:///ubicate_b\\d+)(?:\\?.*)?$");
 
     @Bean
     @ConditionalOnProperty(name = "test.db.reset", havingValue = "true")
@@ -19,7 +19,7 @@ public class TestDatabaseResetConfig {
         return flyway -> {
             if (!TEST_DATABASE.matcher(datasourceUrl).matches()) {
                 throw new IllegalStateException(
-                        "test.db.reset solo permite bases ubicate_b2..ubicate_b6: " + datasourceUrl);
+                        "test.db.reset solo permite bases ubicate_bN: " + datasourceUrl);
             }
             flyway.clean();
             flyway.migrate();
